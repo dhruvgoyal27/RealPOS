@@ -1,0 +1,98 @@
+/* RealPOS design system — system fonts, no external CSS, mobile-first */
+:root{
+  --bg:#f6f7fb; --surface:#fff; --text:#111827; --muted:#6b7280; --line:#e5e7eb;
+  --brand:#4f46e5; --brand-d:#4338ca; --brand-l:#eef2ff;
+  --ok:#059669; --warn:#d97706; --bad:#dc2626;
+  --r:12px; --shadow:0 1px 2px rgba(16,24,40,.06),0 4px 14px rgba(16,24,40,.06);
+  --font:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#0b1020;--surface:#141a2e;--text:#e8ecf5;--muted:#95a0b8;--line:#243050;--brand-l:#1d2347;--shadow:0 1px 2px rgba(0,0,0,.4)}
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;font:15px/1.5 var(--font);color:var(--text);background:var(--bg)}
+h1,h2,h3{line-height:1.25;margin:0 0 .5em}
+h1{font-size:1.5rem}h2{font-size:1.2rem}h3{font-size:1rem}
+a{color:var(--brand);text-decoration:none}
+img{max-width:100%;display:block}
+.container{width:100%;max-width:1200px;margin:0 auto;padding:0 16px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:16px;box-shadow:var(--shadow)}
+.grid{display:grid;gap:12px}
+.grid.cols-2{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.grid.cols-3{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+.stack>*+*{margin-top:12px}
+.row{display:flex;gap:8px;align-items:center}
+.row.between{justify-content:space-between}
+.muted{color:var(--muted)}
+.right{text-align:right}
+
+/* Controls */
+label{display:block;font-weight:600;font-size:.85rem;margin:0 0 4px}
+input,select,textarea{width:100%;font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:11px 12px;min-height:44px;outline:none}
+input:focus,select:focus,textarea:focus{border-color:var(--brand);box-shadow:0 0 0 3px var(--brand-l)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 18px;border:0;border-radius:10px;background:var(--brand);color:#fff;font:inherit;font-weight:600;cursor:pointer;transition:background .15s,transform .05s}
+.btn:hover{background:var(--brand-d)}.btn:active{transform:scale(.98)}
+.btn:disabled{opacity:.6;cursor:not-allowed}
+.btn.ghost{background:transparent;color:var(--brand);border:1px solid var(--line)}
+.btn.ghost:hover{background:var(--brand-l)}
+.btn.danger{background:var(--bad)}
+.btn.block{width:100%}
+.badge{display:inline-block;padding:2px 10px;border-radius:99px;font-size:.75rem;font-weight:600;background:var(--brand-l);color:var(--brand)}
+.badge.ok{background:#d1fae5;color:#065f46}.badge.bad{background:#fee2e2;color:#991b1b}.badge.warn{background:#fef3c7;color:#92400e}
+
+/* Top bar */
+.topbar{position:sticky;top:0;z-index:20;background:var(--surface);border-bottom:1px solid var(--line)}
+.topbar .container{display:flex;align-items:center;justify-content:space-between;height:56px}
+.logo{font-weight:800;font-size:1.15rem;color:var(--text);letter-spacing:-.02em}
+.logo b{color:var(--brand)}
+
+/* App shell (admin / pos) */
+.shell{display:grid;grid-template-columns:1fr;min-height:100vh}
+.sidebar{display:none;background:var(--surface);border-right:1px solid var(--line);padding:16px 12px}
+.sidebar a{display:block;padding:10px 12px;border-radius:10px;color:var(--text);font-weight:500}
+.sidebar a:hover,.sidebar a.active{background:var(--brand-l);color:var(--brand)}
+.main{padding:16px;padding-bottom:84px;min-width:0}
+.bottomnav{position:fixed;left:0;right:0;bottom:0;display:flex;overflow-x:auto;background:var(--surface);border-top:1px solid var(--line);z-index:20}
+.bottomnav a{flex:1 0 auto;min-width:76px;text-align:center;padding:10px 6px;white-space:nowrap;font-size:.72rem;color:var(--muted)}
+.bottomnav a.active{color:var(--brand);font-weight:700}
+@media (min-width:900px){
+  .shell{grid-template-columns:240px 1fr}
+  .sidebar{display:block;position:sticky;top:0;height:100vh}
+  .bottomnav{display:none}
+  .main{padding:24px;padding-bottom:24px}
+}
+
+/* Table */
+.table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:var(--r);background:var(--surface)}
+table{width:100%;border-collapse:collapse;font-size:.9rem}
+th,td{padding:10px 12px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font-size:.75rem;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);background:var(--bg)}
+tr:last-child td{border-bottom:0}
+
+/* Auth page */
+.auth{min-height:100vh;display:grid;place-items:center;padding:16px}
+.auth .card{width:100%;max-width:400px;padding:24px}
+.tabs{display:flex;background:var(--bg);border-radius:10px;padding:4px;margin-bottom:16px}
+.tabs button{flex:1;border:0;background:transparent;padding:9px;border-radius:8px;font:inherit;font-weight:600;color:var(--muted);cursor:pointer}
+.tabs button.on{background:var(--surface);color:var(--text);box-shadow:var(--shadow)}
+
+/* Toast */
+#toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%) translateY(20px);background:#111827;color:#fff;padding:10px 16px;border-radius:10px;opacity:0;pointer-events:none;transition:.25s;z-index:99;max-width:90vw}
+#toast.show{opacity:1;transform:translateX(-50%)}
+#toast.err{background:var(--bad)}
+.hidden{display:none!important}
+
+/* Bill + print (shared by POS and Orders) */
+#printRoot{display:none}
+.bill{font:13px/1.45 var(--font);color:#000;background:#fff;max-width:760px;margin:0 auto;padding:16px}
+.bill h2{margin:0;text-align:center}.bill .c{text-align:center}
+.bill table{font-size:12px}.bill th,.bill td{padding:5px 6px;border-bottom:1px solid #ddd;white-space:normal}
+.bill th{background:#f3f4f6;color:#000}.bill .r{text-align:right}
+dialog{border:0;border-radius:var(--r);padding:20px;background:var(--surface);color:var(--text);box-shadow:0 20px 60px rgba(0,0,0,.3)}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+@media print{
+  body>*:not(#printRoot){display:none!important}
+  #printRoot{display:block!important}
+  @page{margin:10mm}
+}
