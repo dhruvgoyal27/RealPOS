@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Staff · RealPOS</title>
+<link rel="stylesheet" href="../css/styles.css">
+<style>dialog{width:min(480px,94vw)}.fgrid{display:grid;gap:12px;grid-template-columns:1fr 1fr}.fgrid .full{grid-column:1/-1}</style>
+</head>
+<body>
+<div id="root"></div>
+
+<dialog id="dlgStaff">
+  <form id="formStaff" class="stack" method="dialog">
+    <h2>Add staff login</h2>
+    <div class="fgrid">
+      <div class="full"><label>Full name</label><input id="s_name" required maxlength="100"></div>
+      <div><label>Role</label><select id="s_role"><option value="salesman">Salesman</option><option value="delivery">Delivery</option></select></div>
+      <div><label>Phone</label><input id="s_phone" inputmode="tel" maxlength="15"></div>
+      <div class="full"><label>Login ID (email format, e.g. ravi@yourshop.in)</label><input id="s_email" type="email" required autocomplete="off"></div>
+      <div class="full"><label>Temporary password (min 8 characters)</label><input id="s_pass" type="text" minlength="8" required autocomplete="off"></div>
+      <div class="full"><label>Outlet</label><select id="s_outlet"></select></div>
+    </div>
+    <div class="row between"><button type="button" class="btn ghost" id="sCancel">Cancel</button><button class="btn" id="sSave" type="submit">Create login</button></div>
+  </form>
+</dialog>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.52.0"></script>
+<script src="../js/config.js"></script>
+<script src="../js/app.js"></script>
+<script src="../js/shell.js"></script>
+<script>
+RP.mountAdmin("staff", "Staff", async (el, me) => {
+  const db = RP.db, esc = RP.esc, $ = id => document.getElementById(id);
+  let outlets = [], staff = [];
+
+  el.innerHTML = `
+    <div class="row between" style="margin-bottom:12px"><span class="muted">Only you (admin) can create staff logins.</span><button class="btn" id="add" type="button">+ Staff login</button></div>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Name</th><th>Role</th><th>Phone</th><th>Outlet</th><th>Status</th><th></th></tr></thead>
+      <tbody id="rows"><tr><td colspan="6" class="muted">Loading…</td></tr></tbody>
+    </table></div>`;
+
+  async function load() {
+    const [o, s] = await Promise.all([
+      db.from("outlets").select("*").order("created_at"),
+      db.from("profiles").select("*").neq("role", "customer").order("created_at")
+    ]);
+    outlets = o.data || []; staff = s.data || [];
+    $("s_outlet").innerHTML = outlets.filter(x => x.active).map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join("");
+    $("rows").innerHTML = staff.map(u => `<tr>
+      <td><b>${esc(u.full_name || "—")}</b>${u.id === me.id ? ' <span class="badge">You</span>' : ""}</td>
+      <td>${esc(u.role)}</td><td>${esc(u.phone || "")}</td>
+      <td>${u.role === "admin" ? "All" : `<select data-outlet="${u.id}" style="min-height:34px;padding:4px 8px">${outlets.map(x => `<option value="${x.id}" ${x.id === u.outlet_id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select>`}</td>
+      <td>${u.active ? '<span class="badge ok">Active</span>' : '<span class="badge bad">Disabled</span>'}</td>
+      <td class="right">${u.id === me.id ? "" : `<button class="btn ghost" data-tog="${u.id}" style="min-height:34px">${u.active ? "Disable" : "Enable"}</button>`}</td></tr>`).join("")
+      || `<tr><td colspan="6" class="muted">No staff yet.</td></tr>`;
+  }
+
+  $("add").onclick = () => { $("formStaff").reset(); $("dlgStaff").showModal(); };
+  $("sCancel").onclick = () => $("dlgStaff").close();
+
+  $("formStaff").onsubmit = async e => {
+    e.preventDefault();
+    const btn = $("sSave"); btn.disabled = true;
+    // A separate, non-persistent client so creating the user does not log the admin out.
+    const tmp = window.supabase.createClient(RP.cfg.SUPABASE_URL, RP.cfg.SUPABASE_ANON_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+    const name = $("s_name").value.trim();
+    const { data, error } = await tmp.auth.signUp({ email: $("s_email").value.trim(), password: $("s_pass").value, options: { data: { full_name: name } } });
+    if (error || !data.user) { btn.disabled = false; return RP.toast(error ? error.message : "Could not create login", true); }
+    const { error: e2 } = await db.from("profiles").update({
+      role: $("s_role").value, full_name: name, phone: $("s_phone").value.trim() || null, outlet_id: $("s_outlet").value || null
+    }).eq("id", data.user.id);
+    btn.disabled = false;
+    if (e2) return RP.toast("Login created but role not set: " + e2.message, true);
+    $("dlgStaff").close(); RP.toast("Staff login created"); load();
+  };
+
+  $("rows").onchange = async e => {
+    const id = e.target.dataset.outlet; if (!id) return;
+    const { error } = await db.from("profiles").update({ outlet_id: e.target.value }).eq("id", id);
+    RP.toast(error ? error.message : "Outlet updated", !!error);
+  };
+  $("rows").onclick = async e => {
+    const b = e.target.closest("[data-tog]"); if (!b) return;
+    const u = staff.find(x => x.id === b.dataset.tog);
+    const { error } = await db.from("profiles").update({ active: !u.active }).eq("id", u.id);
+    if (error) return RP.toast(error.message, true);
+    load();
+  };
+
+  await load();
+});
+</script>
+</body>
+</html>

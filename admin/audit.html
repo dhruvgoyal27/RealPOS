@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Stock audit · RealPOS</title>
+<link rel="stylesheet" href="../css/styles.css">
+<style>
+  dialog{width:min(460px,94vw)}
+  .cnt{width:90px;min-height:38px;padding:6px 8px;text-align:right}
+  tr.diff td{background:#fffbeb}
+  @media(prefers-color-scheme:dark){tr.diff td{background:#2a2410}}
+  .fl{display:grid;gap:8px;grid-template-columns:1fr 1fr}
+  @media(min-width:800px){.fl{grid-template-columns:2fr 1fr auto}}
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<dialog id="dlgStart">
+  <form id="formStart" class="stack" method="dialog">
+    <h2>Start physical count</h2>
+    <div><label>Outlet</label><select id="a_out" required></select></div>
+    <div><label>Category (optional, count one category at a time)</label><select id="a_cat"><option value="">All products</option></select></div>
+    <div><label>Note</label><input id="a_note" maxlength="120" placeholder="e.g. Monthly count"></div>
+    <p class="muted" style="font-size:.85rem;margin:0">System quantities are frozen as a snapshot. Avoid billing the counted items until you apply, or counts may not match.</p>
+    <div class="row between"><button type="button" class="btn ghost" id="aCancel">Cancel</button><button class="btn" id="aGo" type="submit">Start count</button></div>
+  </form>
+</dialog>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.52.0"></script>
+<script src="../js/config.js"></script>
+<script src="../js/app.js"></script>
+<script src="../js/shell.js"></script>
+<script>
+RP.mountAdmin("audit", "Stock audit", async el => {
+  const db = RP.db, esc = RP.esc, inr = RP.inr, $ = id => document.getElementById(id);
+  const costOf = p => { const c = p && p.product_costs; return Number(Array.isArray(c) ? c[0]?.cost : c?.cost) || 0; };
+  const REASONS = ["Damage", "Theft / loss", "Billing error", "Supplier short supply", "Counting error", "Found extra", "Other"];
+  let outlets = [], cats = [], audit = null, items = [], filter = "", onlyDiff = false;
+
+  [outlets, cats] = await Promise.all([
+    db.from("outlets").select("*").eq("active", true).order("created_at").then(r => r.data || []),
+    db.from("categories").select("*").eq("active", true).order("name").then(r => r.data || [])
+  ]);
+  $("a_out").innerHTML = outlets.map(o => `<option value="${o.id}">${esc(o.name)}</option>`).join("");
+  $("a_cat").innerHTML = `<option value="">All products</option>` + cats.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join("");
+
+  // ---------- list ----------
+  async function showList() {
+    audit = null;
+    const { data, error } = await db.from("stock_audits").select("*, outlets(name)").order("created_at", { ascending: false }).limit(40);
+    if (error) return RP.toast(error.message, true);
+    el.innerHTML = `<div class="row between" style="margin-bottom:12px"><span class="muted">Only admin can count and correct stock.</span><button class="btn" id="start" type="button">+ Start count</button></div>
+      <div class="table-wrap"><table><thead><tr><th>Date</th><th>Outlet</th><th>Note</th><th>Status</th><th></th></tr></thead><tbody>
+      ${(data || []).map(a => `<tr><td>${new Date(a.created_at).toLocaleDateString("en-IN")}</td><td>${esc(a.outlets ? a.outlets.name : "")}</td><td>${esc(a.note || "")}</td>
+        <td>${a.status === "open" ? '<span class="badge warn">Open</span>' : '<span class="badge ok">Applied</span>'}</td>
+        <td class="right"><button class="btn ghost" data-open="${a.id}" style="min-height:34px">${a.status === "open" ? "Continue" : "View"}</button></td></tr>`).join("") || `<tr><td colspan="5" class="muted">No audits yet.</td></tr>`}
+      </tbody></table></div>`;
+    $("start").onclick = () => $("dlgStart").showModal();
+    el.querySelector("tbody").onclick = e => { const b = e.target.closest("[data-open]"); if (b) openAudit(data.find(a => a.id === b.dataset.open)); };
+  }
+  $("aCancel").onclick = () => $("dlgStart").close();
+  $("formStart").onsubmit = async e => {
+    e.preventDefault(); $("aGo").disabled = true;
+    const { data, error } = await db.rpc("start_audit", { p_outlet: $("a_out").value, p_note: $("a_note").value.trim() || null, p_category: $("a_cat").value || null });
+    $("aGo").disabled = false;
+    if (error) return RP.toast(error.message, true);
+    $("dlgStart").close();
+    const a = (await db.from("stock_audits").select("*, outlets(name)").eq("id", data).single()).data;
+    openAudit(a);
+  };
+
+  // ---------- count view ----------
+  async function openAudit(a) {
+    audit = a;
+    const { data, error } = await db.from("stock_audit_items").select("*, products(name,sku,barcode,product_costs(cost))").eq("audit_id", a.id).limit(3000);
+    if (error) return RP.toast(error.message, true);
+    items = (data || []).sort((x, y) => x.products.name.localeCompare(y.products.name));
+    el.innerHTML = `
+      <div class="row between" style="margin-bottom:12px;flex-wrap:wrap"><div><button class="btn ghost" id="back" type="button" style="min-height:36px">← All audits</button>
+        <b style="margin-left:8px">${esc(a.outlets ? a.outlets.name : "")}</b> <span class="muted">${esc(a.note || "")}</span></div>
+        ${a.status === "open" ? '<button class="btn" id="apply" type="button">Apply to stock</button>' : '<span class="badge ok">Applied ' + new Date(a.applied_at).toLocaleString("en-IN") + "</span>"}</div>
+      <div class="grid cols-2" style="margin-bottom:12px" id="sum"></div>
+      <div class="fl" style="margin-bottom:12px"><input id="sq" type="search" placeholder="Search product, SKU or barcode"><label class="row" style="margin:0"><input type="checkbox" id="onlyDiff" style="width:auto;min-height:0"> Mismatches only</label></div>
+      <div class="table-wrap"><table><thead><tr><th>Product</th><th class="right">System</th><th class="right">Counted</th><th class="right">Diff</th><th>Reason</th></tr></thead><tbody id="irows"></tbody></table></div>`;
+    $("back").onclick = showList;
+    $("sq").oninput = e => { filter = e.target.value.toLowerCase(); draw(); };
+    $("onlyDiff").onchange = e => { onlyDiff = e.target.checked; draw(); };
+    if ($("apply")) $("apply").onclick = apply;
+    $("irows").onchange = save;
+    draw();
+  }
+  const diff = i => i.counted_qty == null ? null : i.counted_qty - i.system_qty;
+  function summary() {
+    const counted = items.filter(i => i.counted_qty != null), mism = counted.filter(i => diff(i) !== 0);
+    const val = mism.reduce((s, i) => s + diff(i) * costOf(i.products), 0);
+    $("sum").innerHTML = `<div class="card"><span class="muted">Counted</span><b style="display:block;font-size:1.3rem">${counted.length} / ${items.length}</b></div>
+      <div class="card"><span class="muted">Mismatches</span><b style="display:block;font-size:1.3rem">${mism.length}</b></div>
+      <div class="card"><span class="muted">Variance value (at cost)</span><b style="display:block;font-size:1.3rem;color:${val < 0 ? "var(--bad)" : "var(--ok)"}">${inr(val)}</b></div>`;
+  }
+  function draw() {
+    const open = audit.status === "open";
+    const rows = items.filter(i => (!filter || (i.products.name + " " + (i.products.sku || "") + " " + (i.products.barcode || "")).toLowerCase().includes(filter)) && (!onlyDiff || (diff(i) !== null && diff(i) !== 0))).slice(0, 400);
+    $("irows").innerHTML = rows.map(i => { const d = diff(i); return `<tr class="${d ? "diff" : ""}"><td><b>${esc(i.products.name)}</b><div class="muted" style="font-size:.78rem">${esc(i.products.sku || i.products.barcode || "")}</div></td>
+      <td class="right">${i.system_qty}</td>
+      <td class="right">${open ? `<input class="cnt" type="number" min="0" step="1" value="${i.counted_qty ?? ""}" data-p="${i.product_id}" data-f="counted">` : (i.counted_qty ?? "—")}</td>
+      <td class="right"><b style="color:${d < 0 ? "var(--bad)" : d > 0 ? "var(--ok)" : "inherit"}">${d === null ? "" : (d > 0 ? "+" : "") + d}</b></td>
+      <td>${d ? (open ? `<select data-p="${i.product_id}" data-f="reason" style="min-height:38px"><option value="">Select reason…</option>${REASONS.map(r => `<option ${i.reason === r ? "selected" : ""}>${r}</option>`).join("")}</select>` : esc(i.reason || "")) : ""}</td></tr>`; }).join("")
+      || `<tr><td colspan="5" class="muted">No items.</td></tr>`;
+    summary();
+  }
+  async function save(e) {
+    const pid = e.target.dataset.p; if (!pid) return;
+    const it = items.find(x => x.product_id === pid), f = e.target.dataset.f;
+    if (f === "counted") { const v = e.target.value === "" ? null : Math.max(0, Math.floor(Number(e.target.value))); it.counted_qty = v; if (v === null || v === it.system_qty) it.reason = null; }
+    else it.reason = e.target.value || null;
+    const { error } = await db.from("stock_audit_items").update({ counted_qty: it.counted_qty, reason: it.reason }).eq("audit_id", audit.id).eq("product_id", pid);
+    if (error) RP.toast(error.message, true);
+    draw();
+    const nx = f === "counted" ? document.querySelector(`[data-p="${pid}"][data-f="reason"]`) : null; if (nx) nx.focus();
+  }
+  async function apply() {
+    const counted = items.filter(i => i.counted_qty != null), unc = items.length - counted.length;
+    const need = counted.filter(i => diff(i) !== 0 && !i.reason).length;
+    if (!counted.length) return RP.toast("Enter at least one counted quantity", true);
+    if (need) return RP.toast(need + " mismatch(es) still need a reason", true);
+    const mism = counted.filter(i => diff(i) !== 0).length;
+    if (!confirm(`Apply ${mism} stock correction(s)?${unc ? `\n${unc} item(s) not counted will stay unchanged.` : ""}\nThis cannot be undone (you can run a new count to correct again).`)) return;
+    const { data, error } = await db.rpc("apply_audit", { p_audit: audit.id });
+    if (error) return RP.toast(error.message, true);
+    RP.toast(`Stock updated for ${data} item(s)`);
+    audit = (await db.from("stock_audits").select("*, outlets(name)").eq("id", audit.id).single()).data;
+    openAudit(audit);
+  }
+
+  await showList();
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Content · RealPOS</title>
+<link rel="stylesheet" href="../css/styles.css">
+<style>
+  .tabs2{display:flex;gap:6px;margin-bottom:12px}
+  .tabs2 button{border:1px solid var(--line);background:var(--surface);color:var(--text);border-radius:99px;padding:8px 16px;font:inherit;font-weight:600;cursor:pointer}
+  .tabs2 button.on{background:var(--brand);color:#fff;border-color:var(--brand)}
+  dialog{width:min(560px,96vw);max-height:92vh;overflow:auto}
+  .fgrid{display:grid;gap:12px;grid-template-columns:1fr 1fr}.fgrid .full{grid-column:1/-1}
+  .bthumb{width:120px;height:46px;object-fit:cover;border-radius:8px;background:var(--bg)}
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<dialog id="dlgB">
+  <form id="formB" class="stack" method="dialog">
+    <h2 id="bTitle">Banner</h2>
+    <div class="fgrid">
+      <div class="full"><label>Image URL (wide image, ~1600×600 WebP)</label><input id="b_img" type="url" required placeholder="https://..."></div>
+      <div class="full"><label>Title</label><input id="b_title" maxlength="80"></div>
+      <div class="full"><label>Sub-title</label><input id="b_sub" maxlength="120"></div>
+      <div class="full"><label>Link (optional: https://… or a page such as page.html?slug=refund)</label><input id="b_link" maxlength="200"></div>
+      <div><label>Order (lower shows first)</label><input id="b_sort" type="number" step="1" value="0"></div>
+      <div><label class="row" style="margin-top:26px"><input type="checkbox" id="b_active" style="width:auto;min-height:0" checked> Show on shop</label></div>
+    </div>
+    <div class="row between"><button type="button" class="btn ghost" id="bNo">Cancel</button><button class="btn" type="submit">Save</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlgP">
+  <form id="formP" class="stack" method="dialog">
+    <h2 id="pTitle">Page</h2>
+    <div class="fgrid">
+      <div><label>Address name (letters, numbers, dashes)</label><input id="p_slug" required pattern="[a-z0-9\-]+" maxlength="40"></div>
+      <div><label>Title</label><input id="p_title" required maxlength="80"></div>
+      <div class="full"><label>Text (a line starting with "# " becomes a heading)</label><textarea id="p_body" rows="12"></textarea></div>
+      <div><label>Order</label><input id="p_sort" type="number" step="1" value="0"></div>
+      <div><label class="row" style="margin-top:26px"><input type="checkbox" id="p_active" style="width:auto;min-height:0" checked> Visible</label></div>
+    </div>
+    <div class="row between"><button type="button" class="btn ghost" id="pNo">Cancel</button><button class="btn" type="submit">Save</button></div>
+  </form>
+</dialog>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.52.0"></script>
+<script src="../js/config.js"></script>
+<script src="../js/app.js"></script>
+<script src="../js/shell.js"></script>
+<script>
+RP.mountAdmin("content", "Content", async el => {
+  const db = RP.db, esc = RP.esc, $ = id => document.getElementById(id);
+  let banners = [], pages = [], editB = null, editP = null;
+  const okLink = u => !u || /^(https:\/\/|[a-z0-9\-_\/]+\.html(\?[^\s"'<>]*)?$|#)/i.test(u);
+
+  el.innerHTML = `<div class="tabs2"><button data-t="b" class="on">Banners</button><button data-t="p">Pages</button></div>
+    <section id="t_b"><div class="row between" style="margin-bottom:12px"><span class="muted">Shown at the top of the shop. With no active banner, the heading from Settings is shown instead.</span><button class="btn" id="addB" type="button">+ Banner</button></div>
+      <div class="table-wrap"><table><thead><tr><th>Image</th><th>Title</th><th>Order</th><th>Status</th><th></th></tr></thead><tbody id="bRows"></tbody></table></div></section>
+    <section id="t_p" class="hidden"><div class="row between" style="margin-bottom:12px"><span class="muted">Policy and info pages linked in the shop footer (privacy, terms, returns, shipping…). Edit the placeholder text before going live.</span><button class="btn" id="addP" type="button">+ Page</button></div>
+      <div class="table-wrap"><table><thead><tr><th>Page</th><th>Address</th><th>Status</th><th></th></tr></thead><tbody id="pRows"></tbody></table></div></section>`;
+  el.querySelector(".tabs2").onclick = e => { const b = e.target.closest("[data-t]"); if (!b) return;
+    el.querySelectorAll(".tabs2 button").forEach(x => x.classList.toggle("on", x === b));
+    $("t_b").classList.toggle("hidden", b.dataset.t !== "b"); $("t_p").classList.toggle("hidden", b.dataset.t !== "p"); };
+
+  // ---------- banners ----------
+  async function loadB() {
+    const { data, error } = await db.from("banners").select("*").order("sort").order("created_at");
+    if (error) return RP.toast(error.message, true);
+    banners = data || [];
+    $("bRows").innerHTML = banners.map(b => `<tr><td><img class="bthumb" src="${esc(b.image_url)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'"></td><td><b>${esc(b.title || "—")}</b><div class="muted" style="font-size:.8rem">${esc(b.subtitle || "")}</div></td><td>${b.sort}</td>
+      <td>${b.active ? '<span class="badge ok">Shown</span>' : '<span class="badge bad">Hidden</span>'}</td>
+      <td class="right"><button class="btn ghost" data-eb="${b.id}" style="min-height:34px">Edit</button> <button class="btn ghost" data-db="${b.id}" style="min-height:34px;color:var(--bad)">Delete</button></td></tr>`).join("")
+      || `<tr><td colspan="5" class="muted">No banners yet.</td></tr>`;
+  }
+  const openB = b => { editB = b || null; $("bTitle").textContent = b ? "Edit banner" : "Add banner";
+    $("b_img").value = b?.image_url || ""; $("b_title").value = b?.title || ""; $("b_sub").value = b?.subtitle || ""; $("b_link").value = b?.link || "";
+    $("b_sort").value = b ? b.sort : banners.length; $("b_active").checked = b ? b.active : true; $("dlgB").showModal(); };
+  $("addB").onclick = () => openB(null); $("bNo").onclick = () => $("dlgB").close();
+  $("bRows").onclick = async e => {
+    const eb = e.target.closest("[data-eb]"), d = e.target.closest("[data-db]");
+    if (eb) openB(banners.find(x => x.id === eb.dataset.eb));
+    if (d && confirm("Delete this banner?")) { const { error } = await db.from("banners").delete().eq("id", d.dataset.db); if (error) RP.toast(error.message, true); loadB(); }
+  };
+  $("formB").onsubmit = async e => {
+    e.preventDefault();
+    if (!/^https:\/\//i.test($("b_img").value.trim())) return RP.toast("Image URL must start with https://", true);
+    if (!okLink($("b_link").value.trim())) return RP.toast("Link must start with https:// or be a page like page.html?slug=refund", true);
+    const rec = { image_url: $("b_img").value.trim(), title: $("b_title").value.trim() || null, subtitle: $("b_sub").value.trim() || null, link: $("b_link").value.trim() || null,
+      sort: parseInt($("b_sort").value, 10) || 0, active: $("b_active").checked };
+    const { error } = editB ? await db.from("banners").update(rec).eq("id", editB.id) : await db.from("banners").insert(rec);
+    if (error) return RP.toast(error.message, true);
+    $("dlgB").close(); RP.toast("Saved"); loadB();
+  };
+
+  // ---------- pages ----------
+  async function loadP() {
+    const { data, error } = await db.from("pages").select("*").order("sort").order("slug");
+    if (error) return RP.toast(error.message, true);
+    pages = data || [];
+    $("pRows").innerHTML = pages.map(p => `<tr><td><b>${esc(p.title)}</b></td><td><a href="../page.html?slug=${encodeURIComponent(p.slug)}" target="_blank" rel="noopener">page.html?slug=${esc(p.slug)}</a></td>
+      <td>${p.active ? '<span class="badge ok">Visible</span>' : '<span class="badge bad">Hidden</span>'}</td>
+      <td class="right"><button class="btn ghost" data-ep="${esc(p.slug)}" style="min-height:34px">Edit</button> <button class="btn ghost" data-dp="${esc(p.slug)}" style="min-height:34px;color:var(--bad)">Delete</button></td></tr>`).join("")
+      || `<tr><td colspan="4" class="muted">No pages yet.</td></tr>`;
+  }
+  const openP = p => { editP = p || null; $("pTitle").textContent = p ? "Edit page" : "Add page";
+    $("p_slug").value = p?.slug || ""; $("p_slug").readOnly = !!p; $("p_title").value = p?.title || ""; $("p_body").value = p?.body || "";
+    $("p_sort").value = p ? p.sort : pages.length + 1; $("p_active").checked = p ? p.active : true; $("dlgP").showModal(); };
+  $("addP").onclick = () => openP(null); $("pNo").onclick = () => $("dlgP").close();
+  $("pRows").onclick = async e => {
+    const ep = e.target.closest("[data-ep]"), d = e.target.closest("[data-dp]");
+    if (ep) openP(pages.find(x => x.slug === ep.dataset.ep));
+    if (d && confirm("Delete this page?")) { const { error } = await db.from("pages").delete().eq("slug", d.dataset.dp); if (error) RP.toast(error.message, true); loadP(); }
+  };
+  $("formP").onsubmit = async e => {
+    e.preventDefault();
+    const rec = { title: $("p_title").value.trim(), body: $("p_body").value, sort: parseInt($("p_sort").value, 10) || 0, active: $("p_active").checked, updated_at: new Date().toISOString() };
+    const { error } = editP ? await db.from("pages").update(rec).eq("slug", editP.slug)
+      : await db.from("pages").insert({ ...rec, slug: $("p_slug").value.trim().toLowerCase() });
+    if (error) return RP.toast(error.message.includes("duplicate") ? "A page with this address already exists" : error.message, true);
+    $("dlgP").close(); RP.toast("Saved"); loadP();
+  };
+
+  await Promise.all([loadB(), loadP()]);
+});
+</script>
+</body>
+</html>

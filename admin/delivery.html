@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Delivery · RealPOS</title>
+<link rel="stylesheet" href="../css/styles.css">
+<style>
+  .tabs2{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
+  .tabs2 button{border:1px solid var(--line);background:var(--surface);color:var(--text);border-radius:99px;padding:8px 16px;font:inherit;font-weight:600;cursor:pointer}
+  .tabs2 button.on{background:var(--brand);color:#fff;border-color:var(--brand)}
+  .dc{display:grid;gap:8px}
+  .dgrid{display:grid;gap:12px;grid-template-columns:1fr}
+  @media(min-width:900px){.dgrid{grid-template-columns:1fr 1fr}}
+  dialog{width:min(420px,94vw)}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<dialog id="dlgFail">
+  <form id="formFail" class="stack" method="dialog">
+    <h2>Delivery failed</h2>
+    <div><label>Reason</label><select id="f_reason"><option>Customer not available</option><option>Wrong or incomplete address</option><option>Customer refused</option><option>Phone not reachable</option><option>Other</option></select></div>
+    <div class="row between"><button type="button" class="btn ghost" id="fNo">Close</button><button class="btn danger" type="submit">Mark failed</button></div>
+  </form>
+</dialog>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.52.0"></script>
+<script src="../js/config.js"></script>
+<script src="../js/app.js"></script>
+<script src="../js/shell.js"></script>
+<script>
+RP.mountAdmin("delivery", "Delivery", async el => {
+  const db = RP.db, esc = RP.esc, inr = RP.inr, $ = id => document.getElementById(id);
+  const LABEL = { placed: "New", packed: "Packed", out_for_delivery: "Out for delivery", delivered: "Delivered", completed: "Completed", failed: "Failed" };
+  const BADGE = { placed: "badge warn", packed: "badge", out_for_delivery: "badge", delivered: "badge ok", completed: "badge ok", failed: "badge bad" };
+  let staff = [], orders = [], tab = "orders", view = "active", failFor = null;
+
+  el.innerHTML = `
+    <div class="tabs2"><button data-t="orders" class="on">Orders</button><button data-t="cash">Cash settlement</button></div>
+    <div id="p_orders">
+      <div class="row between" style="margin-bottom:12px;flex-wrap:wrap">
+        <select id="view" style="max-width:240px"><option value="active">Active orders</option><option value="done">Delivered / completed</option></select>
+        <button class="btn ghost" id="refresh" type="button">Refresh</button></div>
+      <div id="list" class="dgrid"></div>
+    </div>
+    <div id="p_cash" class="hidden"><div id="cash" class="stack"></div></div>`;
+
+  async function loadStaff() {
+    staff = (await db.from("profiles").select("id,full_name,phone,active").eq("role", "delivery").order("full_name")).data || [];
+  }
+  const nameOf = id => (staff.find(s => s.id === id) || {}).full_name || "—";
+
+  async function loadOrders() {
+    let q = db.from("orders").select("*, customers(name,phone), order_items(name,qty)").in("fulfilment", ["delivery", "pickup"]);
+    q = view === "active" ? q.in("status", ["placed", "packed", "out_for_delivery", "failed"]).order("created_at", { ascending: true })
+                          : q.in("status", ["delivered", "completed"]).order("delivered_at", { ascending: false });
+    const { data, error } = await q.limit(60);
+    if (error) return RP.toast(error.message, true);
+    orders = data || []; drawOrders();
+  }
+  function drawOrders() {
+    $("list").innerHTML = orders.map(o => {
+      const pay = Number(o.total) + Number(o.delivery_charge || 0), isDel = o.fulfilment === "delivery";
+      const phone = (o.delivery_phone || o.customers?.phone || "").replace(/\D/g, "");
+      const active = ["placed", "packed", "out_for_delivery", "failed"].includes(o.status);
+      let btns = "";
+      if (o.status === "placed") btns = `<button class="btn" data-act="packed" data-id="${o.id}" style="min-height:38px">Mark packed</button>`;
+      else if (o.status === "packed") btns = isDel ? `<button class="btn" data-act="out_for_delivery" data-id="${o.id}" style="min-height:38px" ${o.assigned_to ? "" : "disabled title=\"Assign a delivery person first\""}>Out for delivery</button>`
+                                                  : `<button class="btn" data-act="completed" data-id="${o.id}" data-pay="${pay}" style="min-height:38px">Handed over, cash received</button>`;
+      else if (o.status === "out_for_delivery") btns = `<button class="btn" data-act="delivered" data-id="${o.id}" data-pay="${pay}" style="min-height:38px">Delivered</button><button class="btn ghost" data-fail="${o.id}" style="min-height:38px;color:var(--bad)">Failed</button>`;
+      else if (o.status === "failed") btns = `<button class="btn" data-act="out_for_delivery" data-id="${o.id}" style="min-height:38px">Reattempt</button><span class="muted">${esc(o.fail_reason || "")}</span>`;
+      return `<div class="card dc"><div class="row between"><b>${esc(o.bill_no)}</b><span class="${BADGE[o.status] || "badge"}">${esc(LABEL[o.status] || o.status)}</span></div>
+        <div class="muted">${new Date(o.created_at).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })} · ${isDel ? "Home delivery" : "Store pickup"}</div>
+        <div><b>${esc(o.delivery_name || o.customers?.name || "Customer")}</b> ${phone ? `· <a href="tel:${phone}">${esc(phone)}</a>` : ""}</div>
+        ${isDel ? `<div>${esc(o.delivery_address || "")}${o.delivery_pincode ? " - " + esc(o.delivery_pincode) : ""}</div>` : ""}
+        <div class="muted" style="font-size:.85rem">${(o.order_items || []).map(i => esc(i.name) + " ×" + i.qty).join(", ")}</div>
+        ${o.note ? `<div class="muted">Note: ${esc(o.note)}</div>` : ""}
+        ${o.payment_mode === "razorpay" && !o.paid ? '<div><span class="badge warn">Awaiting online payment</span></div>' : ""}
+        <div class="row between"><span>${esc(o.payment_mode === "cod" ? "Cash on delivery" : o.payment_mode.toUpperCase())}</span><b>${inr(pay)}</b></div>
+        ${isDel && active ? `<div><label>Delivery person</label><select data-assign="${o.id}"><option value="">— unassigned —</option>${staff.filter(s => s.active || s.id === o.assigned_to).map(s => `<option value="${s.id}" ${s.id === o.assigned_to ? "selected" : ""}>${esc(s.full_name || s.phone || "Staff")}</option>`).join("")}</select></div>`
+          : isDel ? `<div class="muted">Delivered by ${esc(nameOf(o.assigned_to))}${o.cod_settled ? " · cash received" : o.payment_mode === "cod" ? " · cash pending" : ""}</div>` : ""}
+        <div class="row" style="flex-wrap:wrap">${btns}</div></div>`;
+    }).join("") || `<div class="card"><p class="muted">${view === "active" ? "No active delivery or pickup orders." : "Nothing here yet."}</p></div>`;
+  }
+
+  $("view").onchange = e => { view = e.target.value; loadOrders(); };
+  $("refresh").onclick = () => refresh();
+  el.querySelector(".tabs2").onclick = e => {
+    const b = e.target.closest("[data-t]"); if (!b) return; tab = b.dataset.t;
+    el.querySelectorAll(".tabs2 button").forEach(x => x.classList.toggle("on", x === b));
+    $("p_orders").classList.toggle("hidden", tab !== "orders"); $("p_cash").classList.toggle("hidden", tab !== "cash");
+    refresh();
+  };
+
+  $("list").onchange = async e => {
+    const id = e.target.dataset.assign; if (!id) return;
+    const { error } = await db.rpc("assign_delivery", { p_order: id, p_user: e.target.value || null });
+    if (error) RP.toast(error.message, true); else RP.toast(e.target.value ? "Assigned" : "Unassigned");
+    loadOrders();
+  };
+  async function move(id, to, note) {
+    const { error } = await db.rpc("set_delivery_status", { p_order: id, p_status: to, p_note: note || null });
+    if (error) return RP.toast(error.message, true);
+    RP.toast("Updated"); loadOrders();
+  }
+  $("list").onclick = e => {
+    const a = e.target.closest("[data-act]"), f = e.target.closest("[data-fail]");
+    if (a) {
+      const to = a.dataset.act;
+      if ((to === "delivered" || to === "completed") && a.dataset.pay) {
+        const o = orders.find(x => x.id === a.dataset.id);
+        if (o.payment_mode === "cod" && !confirm(`Confirm cash received: ${inr(a.dataset.pay)}?`)) return;
+      }
+      move(a.dataset.id, to);
+    }
+    if (f) { failFor = f.dataset.fail; $("dlgFail").showModal(); }
+  };
+  $("fNo").onclick = () => $("dlgFail").close();
+  $("formFail").onsubmit = e => { e.preventDefault(); $("dlgFail").close(); move(failFor, "failed", $("f_reason").value); };
+
+  // ---------- cash settlement ----------
+  async function loadCash() {
+    const { data, error } = await db.from("orders").select("assigned_to,cod_collected").eq("status", "delivered").eq("payment_mode", "cod").eq("cod_settled", false).not("assigned_to", "is", null).limit(3000);
+    if (error) return RP.toast(error.message, true);
+    const by = {}; (data || []).forEach(r => { const x = (by[r.assigned_to] ||= { n: 0, amt: 0 }); x.n++; x.amt += Number(r.cod_collected); });
+    const ids = Object.keys(by);
+    $("cash").innerHTML = ids.length ? ids.map(id => `<div class="card row between" style="flex-wrap:wrap"><div><b>${esc(nameOf(id))}</b><div class="muted">${by[id].n} delivered order(s) with cash to hand over</div></div>
+      <div class="row"><b style="font-size:1.2rem">${inr(by[id].amt)}</b><button class="btn" data-settle="${id}" data-amt="${by[id].amt}">Cash received</button></div></div>`).join("")
+      : `<div class="card"><p class="muted">No pending cash. Everything collected has been settled.</p></div>`;
+  }
+  $("cash").onclick = async e => {
+    const b = e.target.closest("[data-settle]"); if (!b) return;
+    if (!confirm(`Confirm you received ${inr(b.dataset.amt)} from ${nameOf(b.dataset.settle)}?`)) return;
+    const { data, error } = await db.rpc("settle_cod", { p_user: b.dataset.settle });
+    if (error) return RP.toast(error.message, true);
+    RP.toast("Settled " + inr(data)); loadCash();
+  };
+
+  const refresh = () => (tab === "cash" ? loadCash() : loadOrders());
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+
+  await loadStaff(); await loadOrders();
+});
+</script>
+</body>
+</html>

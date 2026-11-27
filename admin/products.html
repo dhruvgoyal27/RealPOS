@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Products · RealPOS</title>
+<link rel="stylesheet" href="../css/styles.css">
+<style>
+  dialog{border:0;border-radius:var(--r);padding:20px;width:min(560px,94vw);background:var(--surface);color:var(--text);box-shadow:0 20px 60px rgba(0,0,0,.3)}
+  dialog::backdrop{background:rgba(0,0,0,.45)}
+  .fgrid{display:grid;gap:12px;grid-template-columns:1fr 1fr}
+  .fgrid .full{grid-column:1/-1}
+  .thumb{width:40px;height:40px;border-radius:8px;object-fit:cover;background:var(--bg)}
+  .toolbar{display:grid;gap:8px;grid-template-columns:1fr}
+  @media(min-width:700px){.toolbar{grid-template-columns:2fr 1fr 1fr auto auto}}
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<dialog id="dlgProduct">
+  <form id="formProduct" class="stack" method="dialog">
+    <h2 id="pTitle">Add product</h2>
+    <div class="fgrid">
+      <div class="full"><label>Name</label><input id="f_name" required maxlength="160"></div>
+      <div><label>SKU</label><input id="f_sku" maxlength="60"></div>
+      <div><label>Barcode</label><input id="f_barcode" maxlength="60" inputmode="numeric"></div>
+      <div><label>Category</label><select id="f_cat"></select></div>
+      <div><label>HSN code</label><input id="f_hsn" maxlength="12" inputmode="numeric"></div>
+      <div><label>GST rate %</label><input id="f_gst" type="number" min="0" max="40" step="0.01" value="18" required></div>
+      <div><label>MRP (incl. GST)</label><input id="f_mrp" type="number" min="0" step="0.01"></div>
+      <div><label>Selling price (incl. GST)</label><input id="f_price" type="number" min="0" step="0.01" required></div>
+      <div><label>Cost price</label><input id="f_cost" type="number" min="0" step="0.01" value="0"></div>
+      <div class="full"><label>Image URL (compressed WebP on a CDN)</label><input id="f_img" type="url" placeholder="https://..."></div>
+      <div class="full"><label>Description</label><textarea id="f_desc" rows="3" maxlength="1000"></textarea></div>
+      <div><label><input type="checkbox" id="f_online" style="width:auto;min-height:0"> Show in online store</label></div>
+      <div><label><input type="checkbox" id="f_active" style="width:auto;min-height:0"> Active</label></div>
+    </div>
+    <div class="row between">
+      <button type="button" class="btn ghost" id="pCancel">Cancel</button>
+      <button type="submit" class="btn" id="pSave">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlgStock">
+  <form id="formStock" class="stack" method="dialog">
+    <h2 id="sTitle">Set stock</h2>
+    <p class="muted" id="sInfo"></p>
+    <div><label>New quantity</label><input id="s_qty" type="number" min="0" step="1" required></div>
+    <div><label>Reason</label>
+      <select id="s_reason"><option>opening stock</option><option>correction</option><option>damage</option><option>other</option></select></div>
+    <div class="row between">
+      <button type="button" class="btn ghost" id="sCancel">Cancel</button>
+      <button type="submit" class="btn">Update</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlgCats">
+  <div class="stack">
+    <h2>Categories</h2>
+    <form id="formCat" class="row"><input id="c_name" placeholder="New category name" maxlength="80" required><button class="btn" type="submit">Add</button></form>
+    <div id="catList" class="stack"></div>
+    <div class="right"><button class="btn ghost" id="cClose" type="button">Close</button></div>
+  </div>
+</dialog>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.52.0"></script>
+<script src="../js/config.js"></script>
+<script src="../js/app.js"></script>
+<script src="../js/shell.js"></script>
+<script>
+RP.mountAdmin("products", "Products", async (el) => {
+  const db = RP.db, $ = id => document.getElementById(id), esc = RP.esc;
+  const PAGE = 30;
+  const costOf = p => { const c = p && p.product_costs; return Number(Array.isArray(c) ? c[0]?.cost : c?.cost) || 0; };
+  let outlets = [], outletId = null, cats = [], rows = [], total = 0, q = "", catFilter = "", editing = null, stockFor = null;
+
+  el.innerHTML = `
+    <div class="toolbar" style="margin-bottom:12px">
+      <input id="q" type="search" placeholder="Search name, SKU or barcode">
+      <select id="catF"><option value="">All categories</option></select>
+      <select id="outF"></select>
+      <button class="btn ghost" id="btnCats" type="button">Categories</button>
+      <button class="btn" id="btnAdd" type="button">+ Product</button>
+    </div>
+    <div class="table-wrap"><table>
+      <thead><tr><th></th><th>Product</th><th>Category</th><th class="right">Price</th><th>GST</th><th class="right">Stock</th><th>Status</th><th></th></tr></thead>
+      <tbody id="rows"><tr><td colspan="8" class="muted">Loading…</td></tr></tbody>
+    </table></div>
+    <div class="row between" style="margin-top:12px"><span class="muted" id="count"></span><button class="btn ghost hidden" id="more" type="button">Load more</button></div>`;
+
+  async function loadMeta() {
+    const [o, c] = await Promise.all([
+      db.from("outlets").select("*").eq("active", true).order("created_at"),
+      db.from("categories").select("*").order("sort").order("name")
+    ]);
+    outlets = o.data || []; cats = c.data || [];
+    if (!outletId && outlets.length) outletId = outlets[0].id;
+    $("outF").innerHTML = outlets.map(x => `<option value="${x.id}" ${x.id === outletId ? "selected" : ""}>${esc(x.name)}</option>`).join("");
+    $("catF").innerHTML = `<option value="">All categories</option>` + cats.map(x => `<option value="${x.id}" ${x.id === catFilter ? "selected" : ""}>${esc(x.name)}</option>`).join("");
+    $("f_cat").innerHTML = `<option value="">— none —</option>` + cats.filter(x => x.active).map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join("");
+  }
+
+  async function load(reset) {
+    if (reset) rows = [];
+    let query = db.from("products").select("*, categories(name), stock(qty,outlet_id), product_costs(cost)", { count: "exact" }).order("name").range(rows.length, rows.length + PAGE - 1);
+    const s = q.replace(/[,()%*]/g, " ").trim();
+    if (s) query = query.or(`name.ilike.%${s}%,sku.ilike.%${s}%,barcode.ilike.%${s}%`);
+    if (catFilter) query = query.eq("category_id", catFilter);
+    const { data, count, error } = await query;
+    if (error) return RP.toast(error.message, true);
+    rows = rows.concat(data || []); total = count || 0;
+    draw();
+  }
+
+  function draw() {
+    const body = rows.map(p => {
+      const st = (p.stock || []).find(x => x.outlet_id === outletId);
+      const qty = st ? st.qty : 0;
+      return `<tr>
+        <td>${p.image_url ? `<img class="thumb" loading="lazy" src="${esc(p.image_url)}" alt="">` : `<div class="thumb"></div>`}</td>
+        <td><b>${esc(p.name)}</b><div class="muted" style="font-size:.78rem">${esc(p.sku || p.barcode || "")}</div></td>
+        <td>${esc(p.categories?.name || "—")}</td>
+        <td class="right">${RP.inr(p.price)}</td>
+        <td>${p.gst_rate}%</td>
+        <td class="right"><b class="${qty <= 0 ? "" : ""}">${qty}</b></td>
+        <td>${p.active ? '<span class="badge ok">Active</span>' : '<span class="badge bad">Hidden</span>'}</td>
+        <td class="right"><button class="btn ghost" data-edit="${p.id}" style="min-height:34px">Edit</button>
+            <button class="btn ghost" data-stock="${p.id}" style="min-height:34px">Stock</button></td></tr>`;
+    }).join("");
+    $("rows").innerHTML = body || `<tr><td colspan="8" class="muted">No products yet. Add a category, then your first product.</td></tr>`;
+    $("count").textContent = `${rows.length} of ${total}`;
+    $("more").classList.toggle("hidden", rows.length >= total);
+  }
+
+  // ---- search / filters
+  let t; $("q").oninput = e => { clearTimeout(t); t = setTimeout(() => { q = e.target.value; load(true); }, 300); };
+  $("catF").onchange = e => { catFilter = e.target.value; load(true); };
+  $("outF").onchange = e => { outletId = e.target.value; draw(); };
+  $("more").onclick = () => load(false);
+
+  // ---- product dialog
+  const num = v => (v === "" || v == null ? null : Number(v));
+  function openProduct(p) {
+    editing = p || null;
+    $("pTitle").textContent = p ? "Edit product" : "Add product";
+    const set = (id, v) => ($(id).value = v ?? "");
+    set("f_name", p?.name); set("f_sku", p?.sku); set("f_barcode", p?.barcode); set("f_cat", p?.category_id || "");
+    set("f_hsn", p?.hsn); set("f_gst", p?.gst_rate ?? 18); set("f_mrp", p?.mrp); set("f_price", p?.price);
+    set("f_cost", costOf(p)); set("f_img", p?.image_url); set("f_desc", p?.description);
+    $("f_online").checked = p ? p.show_online : true; $("f_active").checked = p ? p.active : true;
+    $("dlgProduct").showModal();
+  }
+  $("btnAdd").onclick = () => openProduct(null);
+  $("pCancel").onclick = () => $("dlgProduct").close();
+  $("formProduct").onsubmit = async e => {
+    e.preventDefault();
+    const rec = {
+      name: $("f_name").value.trim(), sku: $("f_sku").value.trim() || null, barcode: $("f_barcode").value.trim() || null,
+      category_id: $("f_cat").value || null, hsn: $("f_hsn").value.trim() || null, gst_rate: num($("f_gst").value) ?? 18,
+      mrp: num($("f_mrp").value), price: num($("f_price").value),
+      image_url: $("f_img").value.trim() || null, description: $("f_desc").value.trim() || null,
+      show_online: $("f_online").checked, active: $("f_active").checked
+    };
+    $("pSave").disabled = true;
+    let res, pid = editing && editing.id;
+    if (editing) res = await db.from("products").update(rec).eq("id", pid);
+    else { res = await db.from("products").insert(rec).select("id").single(); if (!res.error) pid = res.data.id; }
+    if (!res.error) res = await db.from("product_costs").upsert({ product_id: pid, cost: num($("f_cost").value) ?? 0 });
+    $("pSave").disabled = false;
+    if (res.error) return RP.toast(res.error.message.includes("duplicate") ? "SKU or barcode already exists" : res.error.message, true);
+    $("dlgProduct").close(); RP.toast("Saved"); load(true);
+  };
+
+  // ---- stock dialog
+  $("sCancel").onclick = () => $("dlgStock").close();
+  $("formStock").onsubmit = async e => {
+    e.preventDefault();
+    const { error } = await db.rpc("set_stock", { p_product: stockFor.id, p_outlet: outletId, p_qty: parseInt($("s_qty").value, 10), p_reason: $("s_reason").value });
+    if (error) return RP.toast(error.message, true);
+    $("dlgStock").close(); RP.toast("Stock updated"); load(true);
+  };
+
+  // ---- table actions
+  $("rows").onclick = e => {
+    const ed = e.target.closest("[data-edit]"), st = e.target.closest("[data-stock]");
+    if (ed) openProduct(rows.find(r => r.id === ed.dataset.edit));
+    if (st) {
+      stockFor = rows.find(r => r.id === st.dataset.stock);
+      const cur = (stockFor.stock || []).find(x => x.outlet_id === outletId)?.qty || 0;
+      const o = outlets.find(x => x.id === outletId);
+      $("sTitle").textContent = stockFor.name;
+      $("sInfo").textContent = `${o?.name || "Outlet"} · current stock ${cur}`;
+      $("s_qty").value = cur; $("dlgStock").showModal();
+    }
+  };
+
+  // ---- categories dialog
+  function drawCats() {
+    $("catList").innerHTML = cats.map(c => `<div class="row between"><span>${esc(c.name)} ${c.active ? "" : '<span class="badge bad">Hidden</span>'}</span>
+      <span class="row"><button class="btn ghost" data-ren="${c.id}" style="min-height:34px">Rename</button>
+      <button class="btn ghost" data-tog="${c.id}" style="min-height:34px">${c.active ? "Hide" : "Show"}</button></span></div>`).join("") || '<p class="muted">No categories yet.</p>';
+  }
+  $("btnCats").onclick = () => { drawCats(); $("dlgCats").showModal(); };
+  $("cClose").onclick = () => $("dlgCats").close();
+  $("formCat").onsubmit = async e => {
+    e.preventDefault();
+    const { error } = await db.from("categories").insert({ name: $("c_name").value.trim(), sort: cats.length });
+    if (error) return RP.toast(error.message.includes("duplicate") ? "Category already exists" : error.message, true);
+    $("c_name").value = ""; await loadMeta(); drawCats();
+  };
+  $("catList").onclick = async e => {
+    const r = e.target.closest("[data-ren]"), g = e.target.closest("[data-tog]");
+    if (r) {
+      const c = cats.find(x => x.id === r.dataset.ren), n = prompt("Rename category", c.name);
+      if (n && n.trim()) { const { error } = await db.from("categories").update({ name: n.trim() }).eq("id", c.id); if (error) RP.toast(error.message, true); }
+    }
+    if (g) { const c = cats.find(x => x.id === g.dataset.tog); await db.from("categories").update({ active: !c.active }).eq("id", c.id); }
+    await loadMeta(); drawCats(); load(true);
+  };
+
+  await loadMeta();
+  await load(true);
+});
+</script>
+</body>
+</html>

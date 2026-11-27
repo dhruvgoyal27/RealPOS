@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Orders · RealPOS</title>
+<link rel="stylesheet" href="../css/styles.css">
+<style>
+  .filters{display:grid;gap:8px;grid-template-columns:1fr 1fr}
+  @media(min-width:800px){.filters{grid-template-columns:repeat(5,1fr)}}
+  dialog{width:min(520px,94vw)}
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<dialog id="dlgCancel">
+  <form id="formCancel" class="stack" method="dialog">
+    <h2>Cancel order</h2>
+    <p class="muted" id="cInfo"></p>
+    <div><label>Reason (required)</label>
+      <select id="c_reason"><option>Customer request</option><option>Wrong entry</option><option>Pricing error</option><option>Payment failed</option><option>Other</option></select></div>
+    <div><label>Note (optional)</label><input id="c_note" maxlength="120"></div>
+    <p class="muted" style="font-size:.85rem">Stock is returned to the outlet. This cannot be undone.</p>
+    <div class="row between"><button type="button" class="btn ghost" id="cNo">Keep order</button><button class="btn danger" type="submit">Cancel order</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlgView" style="width:min(800px,96vw)">
+  <div id="viewBill"></div>
+  <div class="row between" style="margin-top:12px"><button class="btn ghost" id="vClose" type="button">Close</button><button class="btn" id="vPrint" type="button">Print / Save PDF</button></div>
+</dialog>
+<div id="printRoot"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.52.0"></script>
+<script src="../js/config.js"></script>
+<script src="../js/app.js"></script>
+<script src="../js/bill.js"></script>
+<script src="../js/shell.js"></script>
+<script>
+RP.mountAdmin("orders", "Orders", async el => {
+  const db = RP.db, esc = RP.esc, $ = id => document.getElementById(id), PAGE = 30;
+  const dayStr = d => { const x = new Date(d); return x.getFullYear() + "-" + String(x.getMonth() + 1).padStart(2, "0") + "-" + String(x.getDate()).padStart(2, "0"); };
+  let rows = [], total = 0, outlets = [], cancelFor = null;
+  const SRC = { online: "Online", pos: "POS", salesman: "Salesman" };
+
+  el.innerHTML = `
+    <div class="filters" style="margin-bottom:12px">
+      <div><label>From</label><input id="from" type="date" value="${dayStr(new Date())}"></div>
+      <div><label>To</label><input id="to" type="date" value="${dayStr(new Date())}"></div>
+      <div><label>Source</label><select id="src"><option value="">All</option><option value="online">Online</option><option value="pos">POS</option><option value="salesman">Salesman</option></select></div>
+      <div><label>Status</label><select id="st"><option value="">All</option><option value="placed">Placed</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option></select></div>
+      <div><label>Bill no.</label><input id="bq" type="search" placeholder="RP26…"></div>
+    </div>
+    <div class="grid cols-2" style="margin-bottom:12px">
+      <div class="card"><div class="muted">Orders (excl. cancelled)</div><b id="sCount" style="font-size:1.4rem">0</b></div>
+      <div class="card"><div class="muted">Net sales</div><b id="sSum" style="font-size:1.4rem">₹0.00</b></div>
+    </div>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Bill</th><th>Time</th><th>Source</th><th>Customer</th><th class="right">Total</th><th>Payment</th><th>Status</th><th></th></tr></thead>
+      <tbody id="rows"><tr><td colspan="8" class="muted">Loading…</td></tr></tbody>
+    </table></div>
+    <div class="row between" style="margin-top:12px"><span class="muted" id="count"></span><button class="btn ghost hidden" id="more" type="button">Load more</button></div>`;
+
+  outlets = (await db.from("outlets").select("*")).data || [];
+  try { await db.rpc("release_unpaid"); } catch (e) {}
+
+  async function load(reset) {
+    if (reset) rows = [];
+    const f = new Date($("from").value + "T00:00:00"), t = new Date($("to").value + "T00:00:00");
+    t.setDate(t.getDate() + 1);
+    let q = db.from("orders").select("*, customers(name,phone)", { count: "exact" })
+      .gte("created_at", f.toISOString()).lt("created_at", t.toISOString())
+      .order("created_at", { ascending: false }).range(rows.length, rows.length + PAGE - 1);
+    if ($("src").value) q = q.eq("source", $("src").value);
+    if ($("st").value) q = q.eq("status", $("st").value);
+    const b = $("bq").value.replace(/[,()%*]/g, "").trim();
+    if (b) q = q.ilike("bill_no", `%${b}%`);
+    const { data, count, error } = await q;
+    if (error) return RP.toast(error.message, true);
+    rows = rows.concat(data || []); total = count || 0; draw();
+    // Day summary (uses a light query so it covers all pages, not only loaded rows)
+    let sq = db.from("orders").select("total").neq("status", "cancelled").gte("created_at", f.toISOString()).lt("created_at", t.toISOString());
+    if ($("src").value) sq = sq.eq("source", $("src").value);
+    if ($("st").value) sq = sq.eq("status", $("st").value);
+    if (b) sq = sq.ilike("bill_no", `%${b}%`);
+    const s = await sq.limit(5000);
+    const list = s.data || [];
+    $("sCount").textContent = list.length; $("sSum").textContent = RP.inr(list.reduce((a, x) => a + Number(x.total), 0));
+  }
+  function draw() {
+    $("rows").innerHTML = rows.map(o => `<tr>
+      <td><b>${esc(o.bill_no)}</b></td>
+      <td>${new Date(o.created_at).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}</td>
+      <td><span class="badge">${SRC[o.source] || o.source}</span></td>
+      <td>${esc(o.customers ? o.customers.name : "Walk-in")}</td>
+      <td class="right">${RP.inr(o.total)}</td>
+      <td>${esc(o.payment_mode.toUpperCase())}${o.payment_mode === "credit" ? " · " + o.credit_days + "d" : ""}</td>
+      <td>${o.status === "cancelled" ? `<span class="badge bad" title="${esc(o.cancel_reason || "")}">Cancelled</span>` : `<span class="badge ok">${esc(o.status)}</span>`}
+        ${o.status === "cancelled" && o.paid && o.payment_mode === "razorpay" ? ' <span class="badge warn" title="Customer paid online but the order is cancelled">Refund due</span>' : ""}
+        ${o.payment_mode === "razorpay" && !o.paid && o.status !== "cancelled" ? ' <span class="badge warn">Awaiting payment</span>' : ""}</td>
+      <td class="right"><button class="btn ghost" data-view="${o.id}" style="min-height:34px">View</button>
+        ${o.status !== "cancelled" ? `<button class="btn ghost" data-cancel="${o.id}" style="min-height:34px;color:var(--bad)">Cancel</button>` : ""}</td></tr>`).join("")
+      || `<tr><td colspan="8" class="muted">No orders for this filter.</td></tr>`;
+    $("count").textContent = `${rows.length} of ${total}`;
+    $("more").classList.toggle("hidden", rows.length >= total);
+  }
+  ["from", "to", "src", "st"].forEach(id => ($(id).onchange = () => load(true)));
+  let t; $("bq").oninput = () => { clearTimeout(t); t = setTimeout(() => load(true), 300); };
+  $("more").onclick = () => load(false);
+
+  $("rows").onclick = async e => {
+    const v = e.target.closest("[data-view]"), c = e.target.closest("[data-cancel]");
+    if (v) {
+      const { data, error } = await db.from("orders").select("*, order_items(*), customers(*)").eq("id", v.dataset.view).single();
+      if (error) return RP.toast(error.message, true);
+      const html = RP.billHTML(data, outlets) + (data.status === "cancelled" ? `<p class="c" style="color:#b91c1c;font-weight:700">CANCELLED — ${esc(data.cancel_reason || "")}</p>` : "");
+      $("viewBill").innerHTML = html; $("printRoot").innerHTML = html; $("dlgView").showModal();
+    }
+    if (c) {
+      cancelFor = rows.find(r => r.id === c.dataset.cancel);
+      $("cInfo").textContent = `${cancelFor.bill_no} · ${RP.inr(cancelFor.total)}`;
+      $("c_note").value = ""; $("dlgCancel").showModal();
+    }
+  };
+  $("vClose").onclick = () => $("dlgView").close();
+  $("vPrint").onclick = () => window.print();
+  $("cNo").onclick = () => $("dlgCancel").close();
+  $("formCancel").onsubmit = async e => {
+    e.preventDefault();
+    const reason = $("c_reason").value + ($("c_note").value.trim() ? " — " + $("c_note").value.trim() : "");
+    const { error } = await db.rpc("cancel_order", { p_order: cancelFor.id, p_reason: reason });
+    if (error) return RP.toast(error.message, true);
+    $("dlgCancel").close(); RP.toast("Order cancelled, stock restored"); load(true);
+  };
+
+  await load(true);
+});
+</script>
+</body>
+</html>

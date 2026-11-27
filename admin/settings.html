@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Settings · RealPOS</title>
+<link rel="stylesheet" href="../css/styles.css">
+<style>
+  .fgrid{display:grid;gap:12px;grid-template-columns:1fr}
+  @media(min-width:700px){.fgrid{grid-template-columns:1fr 1fr}.fgrid .full{grid-column:1/-1}}
+  .help{color:var(--muted);font-size:.8rem;margin-top:3px}
+  .tog{display:flex;align-items:center;gap:10px;margin:0;font-weight:600}.tog input{width:auto;min-height:0}
+  input[type=color]{padding:2px;height:44px}
+  .savebar{position:sticky;bottom:64px;z-index:15;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;display:flex;justify-content:space-between;align-items:center;box-shadow:var(--shadow)}
+  @media(min-width:900px){.savebar{bottom:12px}}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.52.0"></script>
+<script src="../js/config.js"></script>
+<script src="../js/app.js"></script>
+<script src="../js/shell.js"></script>
+<script>
+RP.mountAdmin("settings", "Settings", async el => {
+  const db = RP.db, esc = RP.esc, $ = id => document.getElementById(id);
+  const SECTIONS = [
+    { t: "Shop details (printed on every bill)", f: [
+      ["shop_name", "Shop name", "text"], ["shop_phone", "Phone", "text"],
+      ["shop_address", "Address", "textarea", "full"],
+      ["shop_gstin", "GSTIN", "gstin", "", "15 characters, or leave blank if not registered"],
+      ["shop_state", "State", "text", "", "Used to choose CGST/SGST (same state) or IGST (other states)"] ] },
+    { t: "Storefront look and texts", f: [
+      ["logo_url", "Logo image URL", "url", "", "Optional. Use a small WebP/PNG hosted on a CDN."],
+      ["brand_color", "Brand colour", "color", "", "Buttons, links and highlights across the whole site"],
+      ["announcement", "Announcement bar", "text", "full", "Shown at the top of the shop. Leave blank to hide."],
+      ["hero_title", "Homepage heading", "text"], ["hero_subtitle", "Homepage sub-heading", "text"],
+      ["footer_text", "Footer text", "text"],
+      ["whatsapp", "WhatsApp number", "phone", "", "With country code, e.g. 919876543210. Shows a chat button on the shop."] ] },
+    { t: "Delivery and orders", f: [
+      ["delivery_charge", "Delivery charge (₹)", "number"],
+      ["free_delivery_above", "Free delivery above (₹)", "number", "", "0 means delivery is never free"],
+      ["min_order", "Minimum order value (₹)", "number"],
+      ["delivery_pincodes", "Pincodes you deliver to", "pincodes", "full", "Comma separated. Leave blank to deliver everywhere."],
+      ["online_outlet", "Outlet that fulfils online orders", "outlet", "full", "Online orders reduce this outlet's stock"] ] },
+    { t: "Payments", f: [
+      ["cod_enabled", "Cash on delivery", "toggle"],
+      ["razorpay_enabled", "Online payment (Razorpay)", "toggle", "", "Turn on only after the payment functions are set up (see README)"] ] }
+  ];
+  const outlets = (await db.from("outlets").select("id,name").eq("active", true).order("created_at")).data || [];
+  const cur = {}; ((await db.from("settings").select("key,value")).data || []).forEach(r => (cur[r.key] = r.value));
+
+  const val = (k, v) => (v === undefined || v === null ? "" : v);
+  function field(f) {
+    const [k, label, type, cls, help] = f, v = cur[k];
+    let input;
+    if (type === "textarea") input = `<textarea id="s_${k}" rows="2" maxlength="300">${esc(val(k, v))}</textarea>`;
+    else if (type === "toggle") input = `<label class="tog"><input type="checkbox" id="s_${k}" ${v === true ? "checked" : ""}> ${esc(label)}</label>`;
+    else if (type === "color") input = `<input type="color" id="s_${k}" value="${/^#[0-9a-f]{6}$/i.test(v) ? v : "#4f46e5"}">`;
+    else if (type === "number") input = `<input id="s_${k}" type="number" min="0" step="0.01" value="${esc(val(k, v))}">`;
+    else if (type === "pincodes") input = `<input id="s_${k}" value="${esc((Array.isArray(v) ? v : []).join(", "))}" placeholder="e.g. 411001, 411002">`;
+    else if (type === "outlet") input = `<select id="s_${k}"><option value="">First outlet (default)</option>${outlets.map(o => `<option value="${o.id}" ${v === o.id ? "selected" : ""}>${esc(o.name)}</option>`).join("")}</select>`;
+    else input = `<input id="s_${k}" ${type === "url" ? 'type="url"' : ""} maxlength="200" value="${esc(val(k, v))}">`;
+    return `<div class="${cls || ""}">${type === "toggle" ? "" : `<label for="s_${k}">${esc(label)}</label>`}${input}${help ? `<div class="help">${esc(help)}</div>` : ""}</div>`;
+  }
+  el.innerHTML = SECTIONS.map(s => `<div class="card stack" style="margin-bottom:12px"><h3>${esc(s.t)}</h3><div class="fgrid">${s.f.map(field).join("")}</div></div>`).join("") +
+    `<div class="savebar"><span class="muted">Changes apply to the shop, POS and bills immediately.</span><button class="btn" id="save" type="button">Save settings</button></div>`;
+
+  $("save").onclick = async () => {
+    const rows = [], drop = [], errs = [];
+    SECTIONS.forEach(s => s.f.forEach(([k, label, type]) => {
+      const raw = type === "toggle" ? $("s_" + k).checked : $("s_" + k).value.trim();
+      let v = raw;
+      if (type === "number") { v = raw === "" ? 0 : Number(raw); if (!(v >= 0)) errs.push(label + " must be zero or more"); }
+      if (type === "gstin") { v = String(raw).toUpperCase(); if (v && !/^[0-9]{2}[A-Z0-9]{13}$/.test(v)) errs.push("GSTIN must be 15 characters"); }
+      if (type === "phone") { v = String(raw).replace(/\D/g, ""); if (v && (v.length < 10 || v.length > 15)) errs.push("WhatsApp number looks wrong"); }
+      if (type === "url" && raw && !/^https:\/\//i.test(raw)) errs.push(label + " must start with https://");
+      if (type === "pincodes") { v = raw ? raw.split(/[\s,]+/).filter(Boolean) : []; if (v.some(x => !/^[0-9]{6}$/.test(x))) errs.push("Pincodes must be 6 digits each"); }
+      if (type === "outlet") { if (!raw) { drop.push(k); return; } }
+      rows.push({ key: k, value: v, updated_at: new Date().toISOString() });
+    }));
+    if (errs.length) return RP.toast(errs[0], true);
+    $("save").disabled = true;
+    let { error } = await db.from("settings").upsert(rows, { onConflict: "key" });
+    if (!error && drop.length) ({ error } = await db.from("settings").delete().in("key", drop));
+    $("save").disabled = false;
+    if (error) return RP.toast(error.message, true);
+    try { if (/^#[0-9a-f]{6}$/i.test($("s_brand_color").value)) localStorage.setItem("rp_brand", $("s_brand_color").value); } catch (e) {}
+    RP.toast("Settings saved");
+  };
+});
+</script>
+</body>
+</html>

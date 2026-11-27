@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Purchases · RealPOS</title>
+<link rel="stylesheet" href="../css/styles.css">
+<style>
+  dialog{width:min(720px,96vw);max-height:92vh;overflow:auto}
+  .fgrid{display:grid;gap:12px;grid-template-columns:1fr 1fr}.fgrid .full{grid-column:1/-1}
+  .tabs2{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
+  .tabs2 button{border:1px solid var(--line);background:var(--surface);color:var(--text);border-radius:99px;padding:8px 16px;font:inherit;font-weight:600;cursor:pointer}
+  .tabs2 button.on{background:var(--brand);color:#fff;border-color:var(--brand)}
+  .ie-res button{width:100%;text-align:left;border:1px solid var(--line);background:var(--surface);color:var(--text);border-radius:10px;padding:8px 10px;font:inherit;cursor:pointer}
+  .ie-row{display:grid;grid-template-columns:1fr 70px 90px 28px;gap:6px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+  .ie-row input{min-height:38px;padding:6px 8px}
+  .ie-row button{border:0;background:none;color:var(--bad);font-size:1.2rem;cursor:pointer}
+  .sheet{font:13px/1.45 var(--font);color:#000;background:#fff;padding:16px}
+  .sheet table{font-size:12px}.sheet th,.sheet td{padding:5px 6px;border-bottom:1px solid #ddd;white-space:normal}.sheet th{background:#f3f4f6;color:#000}
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<!-- Purchase entry -->
+<dialog id="dlgPurchase">
+  <form id="formPurchase" class="stack" method="dialog">
+    <h2>Purchase bill entry</h2>
+    <div class="fgrid">
+      <div><label>Supplier</label><select id="pu_sup" required></select></div>
+      <div><label>Outlet (stock goes here)</label><select id="pu_out" required></select></div>
+      <div><label>Supplier invoice no.</label><input id="pu_inv" maxlength="40"></div>
+      <div><label>Invoice date</label><input id="pu_date" type="date" required></div>
+      <div class="full"><label>Receive against purchase order (optional)</label><select id="pu_po"><option value="">— none —</option></select></div>
+    </div>
+    <div id="puEditor"></div>
+    <div class="fgrid"><div><label>Amount paid now</label><input id="pu_paid" type="number" min="0" step="0.01" value="0"></div>
+      <div class="right" style="align-self:end"><span class="muted">Total</span> <b id="pu_total" style="font-size:1.3rem">₹0.00</b></div></div>
+    <p class="muted" style="font-size:.85rem;margin:0">Saving increases stock and sets each product's cost price to the cost entered here.</p>
+    <div class="row between"><button type="button" class="btn ghost" id="puCancel">Close</button><button class="btn" id="puSave" type="submit">Save purchase</button></div>
+  </form>
+</dialog>
+
+<!-- Purchase view -->
+<dialog id="dlgPV"><div id="pvBody"></div><div class="right" style="margin-top:12px"><button class="btn ghost" id="pvClose" type="button">Close</button></div></dialog>
+
+<!-- Supplier -->
+<dialog id="dlgSup" style="width:min(460px,94vw)">
+  <form id="formSup" class="stack" method="dialog">
+    <h2 id="supTitle">Add supplier</h2>
+    <div><label>Name</label><input id="su_name" required maxlength="120"></div>
+    <div class="fgrid"><div><label>Phone</label><input id="su_phone" inputmode="tel" maxlength="15"></div><div><label>GSTIN</label><input id="su_gstin" maxlength="15" style="text-transform:uppercase"></div></div>
+    <div><label>Address</label><input id="su_addr" maxlength="200"></div>
+    <div><label><input type="checkbox" id="su_active" style="width:auto;min-height:0" checked> Active</label></div>
+    <div class="row between"><button type="button" class="btn ghost" id="suCancel">Cancel</button><button class="btn" type="submit">Save</button></div>
+  </form>
+</dialog>
+
+<!-- Purchase order -->
+<dialog id="dlgPO">
+  <form id="formPO" class="stack" method="dialog">
+    <h2>New purchase order</h2>
+    <div class="fgrid">
+      <div><label>Supplier</label><select id="po_sup" required></select></div>
+      <div><label>Outlet</label><select id="po_out" required></select></div>
+      <div><label>Expected delivery</label><input id="po_exp" type="date"></div>
+      <div><label>Notes</label><input id="po_notes" maxlength="200"></div>
+    </div>
+    <div class="row"><button type="button" class="btn ghost" id="poSuggest">Add out-of-stock items</button></div>
+    <div id="poEditor"></div>
+    <div class="row between"><button type="button" class="btn ghost" id="poCancel">Close</button><button class="btn" id="poSave" type="submit">Create PO</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlgPOV"><div id="povBody"></div>
+  <div class="row between" style="margin-top:12px;flex-wrap:wrap"><button class="btn ghost" id="povClose" type="button">Close</button>
+    <span class="row"><a class="btn ghost" id="povWa" target="_blank" rel="noopener">Share on WhatsApp</a><button class="btn" id="povPrint" type="button">Print / PDF</button></span></div></dialog>
+<div id="printRoot"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.52.0"></script>
+<script src="../js/config.js"></script>
+<script src="../js/app.js"></script>
+<script src="../js/shell.js"></script>
+<script>
+RP.mountAdmin("purchases", "Purchases", async el => {
+  const db = RP.db, esc = RP.esc, inr = RP.inr, $ = id => document.getElementById(id), PAGE = 30;
+  const ymd = d => { const x = new Date(d); return x.getFullYear() + "-" + String(x.getMonth() + 1).padStart(2, "0") + "-" + String(x.getDate()).padStart(2, "0"); };
+  const costOf = p => { const c = p && p.product_costs; return Number(Array.isArray(c) ? c[0]?.cost : c?.cost) || 0; };
+  let suppliers = [], outlets = [], pur = [], purTotal = 0, editSup = null;
+
+  el.innerHTML = `
+    <div class="tabs2"><button data-t="pur" class="on">Purchases</button><button data-t="po">Purchase orders</button><button data-t="sup">Suppliers</button></div>
+    <section id="t_pur">
+      <div class="row between" style="margin-bottom:12px;flex-wrap:wrap"><select id="pf_sup" style="max-width:260px"></select><button class="btn" id="newPur" type="button">+ Purchase bill</button></div>
+      <div class="table-wrap"><table><thead><tr><th>Entry</th><th>Date</th><th>Supplier</th><th>Invoice</th><th class="right">Total</th><th>Payment</th><th>Status</th><th></th></tr></thead><tbody id="purRows"></tbody></table></div>
+      <div class="row between" style="margin-top:12px"><span class="muted" id="purCount"></span><button class="btn ghost hidden" id="purMore" type="button">Load more</button></div>
+    </section>
+    <section id="t_po" class="hidden">
+      <div class="row between" style="margin-bottom:12px"><span class="muted">Orders you place with suppliers.</span><button class="btn" id="newPO" type="button">+ Purchase order</button></div>
+      <div class="table-wrap"><table><thead><tr><th>PO</th><th>Date</th><th>Supplier</th><th>Expected</th><th>Status</th><th></th></tr></thead><tbody id="poRows"></tbody></table></div>
+    </section>
+    <section id="t_sup" class="hidden">
+      <div class="row between" style="margin-bottom:12px"><span class="muted">Outstanding = purchase totals minus payments.</span><button class="btn" id="newSup" type="button">+ Supplier</button></div>
+      <div class="table-wrap"><table><thead><tr><th>Supplier</th><th>Phone</th><th>GSTIN</th><th class="right">Outstanding</th><th>Status</th><th></th></tr></thead><tbody id="supRows"></tbody></table></div>
+    </section>`;
+
+  // ---------- generic item editor (product search + qty + cost) ----------
+  function editor(host, onChange) {
+    const items = [];
+    host.innerHTML = `<label>Items</label><input class="ie-q" type="search" placeholder="Search product by name, SKU or barcode to add"><div class="ie-res stack" style="margin:8px 0"></div><div class="ie-rows"></div>`;
+    const q = host.querySelector(".ie-q"), res = host.querySelector(".ie-res"), rows = host.querySelector(".ie-rows");
+    let t;
+    q.oninput = () => { clearTimeout(t); t = setTimeout(async () => {
+      const s = q.value.replace(/[,()%*]/g, " ").trim(); if (!s) { res.innerHTML = ""; return; }
+      const { data } = await db.from("products").select("id,name,sku,product_costs(cost)").eq("active", true).or(`name.ilike.%${s}%,sku.ilike.%${s}%,barcode.ilike.%${s}%`).limit(6);
+      res.innerHTML = (data || []).map(p => ({ id: p.id, name: p.name, sku: p.sku, cost: costOf(p) })).map(p => `<button type="button" data-p='${esc(JSON.stringify(p))}'>${esc(p.name)} <span class="muted">${esc(p.sku || "")}</span></button>`).join("") || `<span class="muted">No match.</span>`;
+    }, 250); };
+    res.onclick = e => { const b = e.target.closest("[data-p]"); if (!b) return; const p = JSON.parse(b.dataset.p); api.add({ product_id: p.id, name: p.name, qty: 1, cost: Number(p.cost) || 0 }); q.value = ""; res.innerHTML = ""; };
+    function draw() {
+      rows.innerHTML = items.map((it, i) => `<div class="ie-row"><span>${esc(it.name)}</span>
+        <input type="number" min="1" step="1" value="${it.qty}" data-i="${i}" data-f="qty" aria-label="Quantity">
+        <input type="number" min="0" step="0.01" value="${it.cost}" data-i="${i}" data-f="cost" aria-label="Cost">
+        <button type="button" data-rm="${i}" aria-label="Remove">×</button></div>`).join("") || `<p class="muted">No items yet.</p>`;
+      onChange && onChange(items);
+    }
+    rows.oninput = e => { const i = e.target.dataset.i; if (i == null) return; items[i][e.target.dataset.f] = Number(e.target.value) || 0; onChange && onChange(items); };
+    rows.onclick = e => { const b = e.target.closest("[data-rm]"); if (b) { items.splice(+b.dataset.rm, 1); draw(); } };
+    const api = {
+      items,
+      add(it) { const x = items.find(y => y.product_id === it.product_id); if (x) x.qty += it.qty; else items.push(it); draw(); },
+      set(list) { items.length = 0; list.forEach(x => items.push(x)); draw(); }
+    };
+    draw(); return api;
+  }
+
+  // ---------- meta ----------
+  async function meta() {
+    const [s, o] = await Promise.all([db.from("suppliers").select("*").order("name"), db.from("outlets").select("*").eq("active", true).order("created_at")]);
+    suppliers = s.data || []; outlets = o.data || [];
+    const so = suppliers.filter(x => x.active).map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join("");
+    const oo = outlets.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join("");
+    $("pu_sup").innerHTML = so; $("po_sup").innerHTML = so; $("pu_out").innerHTML = oo; $("po_out").innerHTML = oo;
+    $("pf_sup").innerHTML = `<option value="">All suppliers</option>` + suppliers.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join("");
+  }
+
+  // ---------- tabs ----------
+  el.querySelector(".tabs2").onclick = e => {
+    const b = e.target.closest("[data-t]"); if (!b) return;
+    el.querySelectorAll(".tabs2 button").forEach(x => x.classList.toggle("on", x === b));
+    ["pur", "po", "sup"].forEach(k => $("t_" + k).classList.toggle("hidden", k !== b.dataset.t));
+    if (b.dataset.t === "po") loadPO(); if (b.dataset.t === "sup") loadSup();
+  };
+
+  // ================= PURCHASES =================
+  const payBadge = p => p.status === "cancelled" ? "" : Number(p.paid_amount) >= Number(p.total) ? '<span class="badge ok">Paid</span>' : Number(p.paid_amount) > 0 ? '<span class="badge warn">Partial</span>' : '<span class="badge bad">Unpaid</span>';
+  async function loadPur(reset) {
+    if (reset) pur = [];
+    let q = db.from("purchases").select("*, suppliers(name)", { count: "exact" }).order("created_at", { ascending: false }).range(pur.length, pur.length + PAGE - 1);
+    if ($("pf_sup").value) q = q.eq("supplier_id", $("pf_sup").value);
+    const { data, count, error } = await q; if (error) return RP.toast(error.message, true);
+    pur = pur.concat(data || []); purTotal = count || 0;
+    $("purRows").innerHTML = pur.map(p => `<tr><td><b>${esc(p.entry_no)}</b></td><td>${esc(p.invoice_date || "")}</td><td>${esc(p.suppliers ? p.suppliers.name : "—")}</td><td>${esc(p.invoice_no || "—")}</td>
+      <td class="right">${inr(p.total)}</td><td>${payBadge(p)}${p.status !== "cancelled" ? ` <span class="muted">due ${inr(p.total - p.paid_amount)}</span>` : ""}</td>
+      <td>${p.status === "cancelled" ? `<span class="badge bad" title="${esc(p.cancel_reason || "")}">Cancelled</span>` : '<span class="badge ok">Received</span>'}</td>
+      <td class="right"><button class="btn ghost" data-v="${p.id}" style="min-height:34px">View</button>
+      ${p.status !== "cancelled" ? `<button class="btn ghost" data-pay="${p.id}" style="min-height:34px">Pay</button><button class="btn ghost" data-x="${p.id}" style="min-height:34px;color:var(--bad)">Cancel</button>` : ""}</td></tr>`).join("")
+      || `<tr><td colspan="8" class="muted">No purchases yet.</td></tr>`;
+    $("purCount").textContent = `${pur.length} of ${purTotal}`; $("purMore").classList.toggle("hidden", pur.length >= purTotal);
+  }
+  $("pf_sup").onchange = () => loadPur(true); $("purMore").onclick = () => loadPur(false);
+
+  const puEd = editor($("puEditor"), items => { $("pu_total").textContent = inr(items.reduce((a, x) => a + x.qty * x.cost, 0)); });
+  async function openPurchase(po) {
+    $("formPurchase").reset(); $("pu_date").value = ymd(new Date()); puEd.set([]);
+    if (!suppliers.some(s => s.active)) return RP.toast("Add a supplier first", true);
+    if (po) {
+      const { data } = await db.from("po_items").select("*, products(name)").eq("po_id", po.id);
+      $("pu_sup").value = po.supplier_id; $("pu_out").value = po.outlet_id;
+      await fillPOs(po.supplier_id); $("pu_po").value = po.id;
+      puEd.set((data || []).filter(i => i.qty > i.received_qty).map(i => ({ product_id: i.product_id, name: i.products.name, qty: i.qty - i.received_qty, cost: Number(i.cost) })));
+    } else await fillPOs($("pu_sup").value);
+    $("dlgPurchase").showModal();
+  }
+  async function fillPOs(sup) {
+    const { data } = await db.from("purchase_orders").select("id,po_no,status").eq("supplier_id", sup).in("status", ["draft", "sent", "partial"]).order("created_at", { ascending: false });
+    $("pu_po").innerHTML = `<option value="">— none —</option>` + (data || []).map(x => `<option value="${x.id}">${esc(x.po_no)} (${x.status})</option>`).join("");
+  }
+  $("pu_sup").onchange = () => fillPOs($("pu_sup").value);
+  $("pu_po").onchange = async e => {
+    if (!e.target.value) return;
+    const { data } = await db.from("po_items").select("*, products(name)").eq("po_id", e.target.value);
+    puEd.set((data || []).filter(i => i.qty > i.received_qty).map(i => ({ product_id: i.product_id, name: i.products.name, qty: i.qty - i.received_qty, cost: Number(i.cost) })));
+  };
+  $("newPur").onclick = () => openPurchase(null);
+  $("puCancel").onclick = () => $("dlgPurchase").close();
+  $("formPurchase").onsubmit = async e => {
+    e.preventDefault();
+    const items = puEd.items.filter(i => i.qty > 0);
+    if (!items.length) return RP.toast("Add at least one item", true);
+    $("puSave").disabled = true;
+    const { error } = await db.rpc("create_purchase", { p_supplier: $("pu_sup").value, p_outlet: $("pu_out").value, p_invoice_no: $("pu_inv").value,
+      p_invoice_date: $("pu_date").value, p_paid: Number($("pu_paid").value) || 0, p_po: $("pu_po").value || null,
+      p_items: items.map(i => ({ product_id: i.product_id, qty: Math.floor(i.qty), cost: i.cost })) });
+    $("puSave").disabled = false;
+    if (error) return RP.toast(error.message.includes("purchases_inv_uq") ? "This supplier invoice number is already entered" : error.message, true);
+    $("dlgPurchase").close(); RP.toast("Purchase saved, stock updated"); loadPur(true);
+  };
+  $("purRows").onclick = async e => {
+    const v = e.target.closest("[data-v]"), pay = e.target.closest("[data-pay]"), x = e.target.closest("[data-x]");
+    if (v) {
+      const { data, error } = await db.from("purchase_items").select("*").eq("purchase_id", v.dataset.v); if (error) return RP.toast(error.message, true);
+      const p = pur.find(r => r.id === v.dataset.v);
+      $("pvBody").innerHTML = `<h2>${esc(p.entry_no)}</h2><p class="muted">${esc(p.suppliers ? p.suppliers.name : "")} · Invoice ${esc(p.invoice_no || "—")} · ${esc(p.invoice_date || "")}</p>
+        <div class="table-wrap"><table><thead><tr><th>Item</th><th class="right">Qty</th><th class="right">Cost</th><th class="right">Amount</th></tr></thead><tbody>
+        ${data.map(i => `<tr><td>${esc(i.name)}</td><td class="right">${i.qty}</td><td class="right">${inr(i.cost)}</td><td class="right">${inr(i.line_total)}</td></tr>`).join("")}</tbody></table></div>
+        <p class="right"><b>Total ${inr(p.total)}</b> · Paid ${inr(p.paid_amount)}${p.status === "cancelled" ? ` · <span style="color:var(--bad)">Cancelled: ${esc(p.cancel_reason || "")}</span>` : ""}</p>`;
+      $("dlgPV").showModal();
+    }
+    if (pay) {
+      const p = pur.find(r => r.id === pay.dataset.pay), due = Number(p.total) - Number(p.paid_amount);
+      if (due <= 0) return RP.toast("Already fully paid");
+      const a = prompt(`Payment amount (due ${inr(due)})`, due.toFixed(2)); if (!a) return;
+      const { error } = await db.rpc("record_purchase_payment", { p_purchase: p.id, p_amount: Number(a) });
+      if (error) return RP.toast(error.message, true); RP.toast("Payment recorded"); loadPur(true);
+    }
+    if (x) {
+      const r = prompt("Reason for cancelling this purchase (stock will be reversed)"); if (!r || !r.trim()) return;
+      const { error } = await db.rpc("cancel_purchase", { p_purchase: x.dataset.x, p_reason: r.trim() });
+      if (error) return RP.toast(error.message, true); RP.toast("Purchase cancelled, stock reversed"); loadPur(true);
+    }
+  };
+  $("pvClose").onclick = () => $("dlgPV").close();
+
+  // ================= SUPPLIERS =================
+  async function loadSup() {
+    await meta();
+    const { data } = await db.from("purchases").select("supplier_id,total,paid_amount").eq("status", "received").limit(5000);
+    const due = {}; (data || []).forEach(r => (due[r.supplier_id] = (due[r.supplier_id] || 0) + Number(r.total) - Number(r.paid_amount)));
+    $("supRows").innerHTML = suppliers.map(s => `<tr><td><b>${esc(s.name)}</b></td><td>${esc(s.phone || "")}</td><td>${esc(s.gstin || "")}</td>
+      <td class="right">${inr(due[s.id] || 0)}</td><td>${s.active ? '<span class="badge ok">Active</span>' : '<span class="badge bad">Hidden</span>'}</td>
+      <td class="right"><button class="btn ghost" data-es="${s.id}" style="min-height:34px">Edit</button></td></tr>`).join("") || `<tr><td colspan="6" class="muted">No suppliers yet.</td></tr>`;
+  }
+  const openSup = s => { editSup = s || null; $("supTitle").textContent = s ? "Edit supplier" : "Add supplier";
+    $("su_name").value = s?.name || ""; $("su_phone").value = s?.phone || ""; $("su_gstin").value = s?.gstin || ""; $("su_addr").value = s?.address || ""; $("su_active").checked = s ? s.active : true; $("dlgSup").showModal(); };
+  $("newSup").onclick = () => openSup(null); $("suCancel").onclick = () => $("dlgSup").close();
+  $("supRows").onclick = e => { const b = e.target.closest("[data-es]"); if (b) openSup(suppliers.find(s => s.id === b.dataset.es)); };
+  $("formSup").onsubmit = async e => {
+    e.preventDefault();
+    const g = $("su_gstin").value.trim().toUpperCase();
+    if (g && !/^[0-9]{2}[A-Z0-9]{13}$/.test(g)) return RP.toast("Enter a valid 15-character GSTIN or leave it blank", true);
+    const rec = { name: $("su_name").value.trim(), phone: $("su_phone").value.trim() || null, gstin: g || null, address: $("su_addr").value.trim() || null, active: $("su_active").checked };
+    const { error } = editSup ? await db.from("suppliers").update(rec).eq("id", editSup.id) : await db.from("suppliers").insert(rec);
+    if (error) return RP.toast(error.message, true);
+    $("dlgSup").close(); RP.toast("Saved"); loadSup();
+  };
+
+  // ================= PURCHASE ORDERS =================
+  let pos = [];
+  const poEd = editor($("poEditor"));
+  async function loadPO() {
+    await meta();
+    const { data, error } = await db.from("purchase_orders").select("*, suppliers(name,phone), outlets(name)").order("created_at", { ascending: false }).limit(60);
+    if (error) return RP.toast(error.message, true);
+    pos = data || [];
+    const B = { draft: "badge", sent: "badge warn", partial: "badge warn", received: "badge ok", cancelled: "badge bad" };
+    $("poRows").innerHTML = pos.map(p => `<tr><td><b>${esc(p.po_no)}</b></td><td>${new Date(p.created_at).toLocaleDateString("en-IN")}</td><td>${esc(p.suppliers ? p.suppliers.name : "—")}</td>
+      <td>${esc(p.expected_date || "—")}</td><td><span class="${B[p.status]}">${esc(p.status)}</span></td>
+      <td class="right"><button class="btn ghost" data-pv="${p.id}" style="min-height:34px">View</button>
+      ${["draft", "sent", "partial"].includes(p.status) ? `<button class="btn ghost" data-rcv="${p.id}" style="min-height:34px">Receive</button>` : ""}
+      ${p.status === "draft" ? `<button class="btn ghost" data-sent="${p.id}" style="min-height:34px">Mark sent</button>` : ""}
+      ${["draft", "sent"].includes(p.status) ? `<button class="btn ghost" data-pcx="${p.id}" style="min-height:34px;color:var(--bad)">Cancel</button>` : ""}</td></tr>`).join("") || `<tr><td colspan="6" class="muted">No purchase orders yet.</td></tr>`;
+  }
+  $("newPO").onclick = async () => { await meta(); if (!suppliers.some(s => s.active)) return RP.toast("Add a supplier first", true); $("formPO").reset(); poEd.set([]); $("dlgPO").showModal(); };
+  $("poCancel").onclick = () => $("dlgPO").close();
+  $("poSuggest").onclick = async () => {
+    const { data } = await db.from("products").select("id,name,product_costs(cost),stock(qty,outlet_id)").eq("active", true).limit(500);
+    const oid = $("po_out").value;
+    const low = (data || []).filter(p => { const s = (p.stock || []).find(x => x.outlet_id === oid); return !s || s.qty <= 0; }).slice(0, 40);
+    if (!low.length) return RP.toast("No out-of-stock items in this outlet");
+    low.forEach(p => poEd.add({ product_id: p.id, name: p.name, qty: 1, cost: costOf(p) }));
+  };
+  $("formPO").onsubmit = async e => {
+    e.preventDefault();
+    const items = poEd.items.filter(i => i.qty > 0); if (!items.length) return RP.toast("Add at least one item", true);
+    $("poSave").disabled = true;
+    const { error } = await db.rpc("create_po", { p_supplier: $("po_sup").value, p_outlet: $("po_out").value, p_expected: $("po_exp").value || null, p_notes: $("po_notes").value.trim() || null,
+      p_items: items.map(i => ({ product_id: i.product_id, qty: Math.floor(i.qty), cost: i.cost })) });
+    $("poSave").disabled = false;
+    if (error) return RP.toast(error.message, true);
+    $("dlgPO").close(); RP.toast("Purchase order created"); loadPO();
+  };
+  $("poRows").onclick = async e => {
+    const v = e.target.closest("[data-pv]"), rc = e.target.closest("[data-rcv]"), sn = e.target.closest("[data-sent]"), cx = e.target.closest("[data-pcx]");
+    if (v) {
+      const po = pos.find(p => p.id === v.dataset.pv);
+      const { data } = await db.from("po_items").select("*, products(name)").eq("po_id", po.id);
+      const rowsHtml = (data || []).map((i, n) => `<tr><td>${n + 1}</td><td>${esc(i.products.name)}</td><td class="r" style="text-align:right">${i.qty}</td><td style="text-align:right">${inr(i.cost)}</td><td style="text-align:right">${i.received_qty}</td></tr>`).join("");
+      const html = `<div class="sheet"><h2 style="margin:0">${esc(RP.cfg.SHOP_NAME)} — Purchase Order</h2><p>${esc(po.po_no)} · ${new Date(po.created_at).toLocaleDateString("en-IN")} · Status: ${esc(po.status)}<br>
+        To: <b>${esc(po.suppliers ? po.suppliers.name : "")}</b> · Deliver to: ${esc(po.outlets ? po.outlets.name : "")}${po.expected_date ? " · Expected: " + esc(po.expected_date) : ""}</p>
+        <table><thead><tr><th>#</th><th>Item</th><th style="text-align:right">Qty</th><th style="text-align:right">Expected cost</th><th style="text-align:right">Received</th></tr></thead><tbody>${rowsHtml}</tbody></table>
+        ${po.notes ? `<p>Notes: ${esc(po.notes)}</p>` : ""}</div>`;
+      $("povBody").innerHTML = html; $("printRoot").innerHTML = html;
+      const phone = String(po.suppliers?.phone || "").replace(/\D/g, ""), full = phone.length === 10 ? "91" + phone : phone;
+      const text = `Purchase order ${po.po_no} from ${RP.cfg.SHOP_NAME}\n` + (data || []).map(i => `- ${i.products.name} × ${i.qty}`).join("\n") + (po.expected_date ? `\nExpected by ${po.expected_date}` : "");
+      $("povWa").href = `https://wa.me/${full}?text=${encodeURIComponent(text)}`;
+      $("dlgPOV").showModal();
+    }
+    if (rc) openPurchase(pos.find(p => p.id === rc.dataset.rcv));
+    if (sn) { await db.from("purchase_orders").update({ status: "sent" }).eq("id", sn.dataset.sent); loadPO(); }
+    if (cx && confirm("Cancel this purchase order?")) { await db.from("purchase_orders").update({ status: "cancelled" }).eq("id", cx.dataset.pcx); loadPO(); }
+  };
+  $("povClose").onclick = () => $("dlgPOV").close(); $("povPrint").onclick = () => window.print();
+
+  await meta(); await loadPur(true);
+});
+</script>
+</body>
+</html>
