@@ -2,7 +2,7 @@
 // The anon key is safe to expose in the browser (access is controlled by RLS).
 // NEVER put the service_role key in this file.
 window.RP_CONFIG = {
-  SUPABASE_URL: "https://vjxechqvrjrstvvikygn.supabase.co/rest/v1/",
+  SUPABASE_URL: "https://vjxechqvrjrstvvikygn.supabase.co",
   SUPABASE_ANON_KEY: "sb_publishable_lpNe7UXGfQyd5ZEw29Hzgg_BAQQnmtq",
   SHOP_NAME: "RealPOS",
   // Printed on bills. Placeholders: change these when ready.
