@@ -1,0 +1,1 @@
+window.RP_CONFIG = { SUPABASE_URL: "https://fake.supabase.co", SUPABASE_ANON_KEY: "x", SHOP_NAME: "RealPOS", SHOP_ADDRESS: "Addr", SHOP_PHONE: "1", SHOP_GSTIN: "27XXXXXXXXXXXXX", SHOP_STATE: "Maharashtra" };
