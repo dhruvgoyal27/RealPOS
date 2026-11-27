@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Page · RealPOS</title>
+<link rel="stylesheet" href="css/styles.css">
+<style>.doc{max-width:720px;margin:0 auto}.doc h2{margin-top:1.2em}.doc p{margin:.6em 0}</style>
+</head>
+<body>
+<header class="topbar"><div class="container"><a class="logo" href="index.html" id="logo">Real<b>POS</b></a><a class="btn ghost" href="index.html" style="min-height:36px;padding:0 12px">Back to shop</a></div></header>
+<main class="container" style="padding-top:24px;padding-bottom:48px">
+  <article class="doc card" id="doc"><p class="muted">Loading…</p></article>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.52.0"></script>
+<script src="js/config.js"></script>
+<script src="js/app.js"></script>
+<script>
+(async () => {
+  const $ = id => document.getElementById(id), esc = RP.esc;
+  await RP.settingsReady;
+  $("logo").textContent = RP.cfg.SHOP_NAME || "Shop";
+  const slug = (new URLSearchParams(location.search).get("slug") || "").toLowerCase();
+  if (!RP.db || !/^[a-z0-9-]+$/.test(slug)) { $("doc").innerHTML = "<p>Page not found.</p>"; return; }
+  const { data } = await RP.db.from("pages").select("title,body,updated_at").eq("slug", slug).eq("active", true).maybeSingle();
+  if (!data) { $("doc").innerHTML = "<p>Page not found.</p>"; return; }
+  document.title = data.title + " · " + (RP.cfg.SHOP_NAME || "Shop");
+  // Plain text only: "# Heading" lines become headings, blank lines separate paragraphs. Nothing is rendered as HTML.
+  const html = String(data.body || "").split(/\n{2,}|\n/).map(l => l.trim()).filter(Boolean)
+    .map(l => /^#\s+/.test(l) ? `<h2>${esc(l.replace(/^#\s+/, ""))}</h2>` : `<p>${esc(l)}</p>`).join("");
+  $("doc").innerHTML = `<h1>${esc(data.title)}</h1>${html}<p class="muted" style="font-size:.8rem">Last updated ${new Date(data.updated_at).toLocaleDateString("en-IN")}</p>`;
+})();
+</script>
+</body>
+</html>

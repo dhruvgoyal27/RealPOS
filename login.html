@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sign in · RealPOS</title>
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+<main class="auth">
+  <div class="card stack">
+    <div class="logo" style="font-size:1.5rem">Real<b>POS</b></div>
+    <div class="tabs" role="tablist">
+      <button id="tabIn" class="on" type="button">Sign in</button>
+      <button id="tabUp" type="button">Create account</button>
+    </div>
+
+    <form id="formIn" class="stack">
+      <div><label for="inEmail">Email</label><input id="inEmail" type="email" autocomplete="username" required></div>
+      <div><label for="inPass">Password</label><input id="inPass" type="password" autocomplete="current-password" required></div>
+      <button class="btn block" type="submit">Sign in</button>
+    </form>
+
+    <form id="formUp" class="stack hidden">
+      <div><label for="upName">Full name</label><input id="upName" autocomplete="name" required></div>
+      <div><label for="upEmail">Email</label><input id="upEmail" type="email" autocomplete="email" required></div>
+      <div><label for="upPass">Password (min 8 characters)</label><input id="upPass" type="password" minlength="8" autocomplete="new-password" required></div>
+      <button class="btn block" type="submit">Create customer account</button>
+      <p class="muted" style="font-size:.8rem;margin:0">Staff accounts are created by the shop admin.</p>
+    </form>
+
+    <p id="cfgWarn" class="badge warn hidden">Set your Supabase URL and key in js/config.js</p>
+  </div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.52.0"></script>
+<script src="js/config.js"></script>
+<script src="js/app.js"></script>
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+  const show = up => {
+    $("formIn").classList.toggle("hidden", up);
+    $("formUp").classList.toggle("hidden", !up);
+    $("tabIn").classList.toggle("on", !up);
+    $("tabUp").classList.toggle("on", up);
+  };
+  $("tabIn").onclick = () => show(false);
+  $("tabUp").onclick = () => show(true);
+
+  if (!RP.configured) $("cfgWarn").classList.remove("hidden");
+
+  async function routeByRole() {
+    const p = await RP.profile();
+    if (!p) return false;
+    if (!p.active) { await RP.db.auth.signOut(); RP.toast("This account is disabled", true); return false; }
+    const next = new URLSearchParams(location.search).get("next");
+    if (p.role === "customer" && next && /^[a-z0-9\-]+\.html$/i.test(next)) location.replace(next);
+    else location.replace(RP.home(p.role));
+    return true;
+  }
+
+  // Already signed in? Go straight to the right place.
+  if (RP.db) routeByRole();
+
+  $("formIn").onsubmit = async e => {
+    e.preventDefault();
+    if (!RP.db) return RP.toast("Supabase is not configured yet", true);
+    const btn = e.submitter; btn.disabled = true;
+    const { error } = await RP.db.auth.signInWithPassword({ email: $("inEmail").value.trim(), password: $("inPass").value });
+    if (error) { btn.disabled = false; return RP.toast(error.message, true); }
+    if (!(await routeByRole())) btn.disabled = false;
+  };
+
+  $("formUp").onsubmit = async e => {
+    e.preventDefault();
+    if (!RP.db) return RP.toast("Supabase is not configured yet", true);
+    const btn = e.submitter; btn.disabled = true;
+    const { data, error } = await RP.db.auth.signUp({
+      email: $("upEmail").value.trim(), password: $("upPass").value,
+      options: { data: { full_name: $("upName").value.trim() } }
+    });
+    btn.disabled = false;
+    if (error) return RP.toast(error.message, true);
+    if (data.session) { await routeByRole(); }
+    else { RP.toast("Check your email to confirm, then sign in"); show(false); }
+  };
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>My orders · RealPOS</title>
+<link rel="stylesheet" href="css/styles.css">
+<style>
+  dialog{width:min(800px,96vw);max-height:92vh;overflow:auto}
+  .oc{display:grid;gap:6px}
+  .steps{display:flex;gap:4px;margin-top:6px}
+  .steps i{flex:1;height:6px;border-radius:99px;background:var(--line)}
+  .steps i.on{background:var(--brand)}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="container">
+    <a class="logo" href="index.html">Real<b>POS</b></a>
+    <div class="row"><a class="btn ghost" href="index.html" style="min-height:36px;padding:0 12px">Shop</a><a id="out" class="btn ghost" href="#" style="min-height:36px;padding:0 12px">Sign out</a></div>
+  </div>
+</header>
+<main class="container" style="padding-top:16px;padding-bottom:40px">
+  <h1>My orders</h1>
+  <div id="list" class="stack"><p class="muted">Loading…</p></div>
+  <div class="row" style="justify-content:center;margin:16px 0"><button id="more" class="btn ghost hidden" type="button">Load more</button></div>
+</main>
+<dialog id="dlg"><div id="body"></div>
+  <div class="row between" style="margin-top:12px"><button class="btn ghost" id="close" type="button">Close</button><button class="btn" id="print" type="button">Print / Save PDF</button></div></dialog>
+<div id="printRoot"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.52.0"></script>
+<script src="js/config.js"></script>
+<script src="js/app.js"></script>
+<script src="js/bill.js"></script>
+<script src="js/pay.js"></script>
+<script>
+(async () => {
+  const p = await RP.guard(["customer", "admin"]);
+  if (!p) return;
+  const db = RP.db, esc = RP.esc, inr = RP.inr, $ = id => document.getElementById(id), PAGE = 15;
+  $("out").onclick = e => { e.preventDefault(); RP.signOut(); };
+  const outlets = (await db.from("outlets").select("*")).data || [];
+  const FLOW = ["placed", "packed", "out_for_delivery", "delivered"];
+  const LABEL = { placed: "Placed", packed: "Packed", out_for_delivery: "Out for delivery", delivered: "Delivered", failed: "Delivery attempt failed", completed: "Completed", cancelled: "Cancelled" };
+  let rows = [], total = 0;
+
+  async function load(reset) {
+    if (reset) rows = [];
+    const { data, count, error } = await db.from("orders").select("*", { count: "exact" }).eq("created_by", p.id)
+      .order("created_at", { ascending: false }).range(rows.length, rows.length + PAGE - 1);
+    if (error) return RP.toast(error.message, true);
+    rows = rows.concat(data || []); total = count || 0; draw();
+  }
+  function draw() {
+    $("list").innerHTML = rows.map(o => {
+      const idx = FLOW.indexOf(o.status), cancelled = o.status === "cancelled";
+      const pay = Number(o.total) + Number(o.delivery_charge || 0);
+      return `<div class="card oc"><div class="row between"><b>${esc(o.bill_no)}</b><span class="badge ${cancelled ? "bad" : o.status === "delivered" || o.status === "completed" ? "ok" : "warn"}">${esc(LABEL[o.status] || o.status)}</span></div>
+        <div class="muted">${new Date(o.created_at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })} · ${o.fulfilment === "delivery" ? "Home delivery" : o.fulfilment === "pickup" ? "Store pickup" : "In store"}</div>
+        <div class="row between"><span>${esc(o.payment_mode === "cod" ? "Cash on delivery" : o.payment_mode.toUpperCase())}</span><b>${inr(pay)}</b></div>
+        ${!cancelled && idx >= 0 && o.fulfilment === "delivery" ? `<div class="steps" aria-label="Progress">${FLOW.map((_, i) => `<i class="${i <= idx ? "on" : ""}"></i>`).join("")}</div>` : ""}
+        ${cancelled && o.cancel_reason ? `<div class="muted">Reason: ${esc(o.cancel_reason)}</div>` : ""}
+        <div class="row" style="flex-wrap:wrap"><button class="btn ghost" data-v="${o.id}" style="min-height:36px">View bill</button>
+        ${o.payment_mode === "razorpay" && !o.paid && o.status === "placed" ? `<button class="btn" data-pay="${o.id}" style="min-height:36px">Pay ${inr(pay)} now</button><span class="badge warn">Awaiting payment</span>` : ""}
+        ${o.payment_mode === "razorpay" && o.paid ? '<span class="badge ok">Paid online</span>' : ""}</div></div>`;
+    }).join("") || `<div class="card"><p class="muted">You have no orders yet.</p><a class="btn" href="index.html">Start shopping</a></div>`;
+    $("more").classList.toggle("hidden", rows.length >= total);
+  }
+  $("more").onclick = () => load(false);
+  $("list").onclick = async e => {
+    const pb = e.target.closest("[data-pay]");
+    if (pb) {
+      const o = rows.find(r => r.id === pb.dataset.pay); pb.disabled = true;
+      try {
+        const ok = await RP.payOrder(o.id, { name: o.delivery_name || p.full_name || "", contact: o.delivery_phone || "" });
+        RP.toast(ok ? "Payment received. Thank you!" : "Payment not completed", !ok);
+      } catch (err) { RP.toast(err.message, true); }
+      pb.disabled = false; load(true); return;
+    }
+    const b = e.target.closest("[data-v]"); if (!b) return;
+    const { data, error } = await db.from("orders").select("*, order_items(*), customers(*)").eq("id", b.dataset.v).single();
+    if (error) return RP.toast(error.message, true);
+    const html = RP.billHTML(data, outlets);
+    $("body").innerHTML = html; $("printRoot").innerHTML = html; $("dlg").showModal();
+  };
+  $("close").onclick = () => $("dlg").close();
+  $("print").onclick = () => window.print();
+  await load(true);
+})();
+</script>
+</body>
+</html>
