@@ -5,87 +5,77 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>RealPOS · Shop</title>
 <meta name="description" content="Shop online and pay on delivery.">
+<meta name="theme-color" content="#0f6b52">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/styles.css">
-<style>
-  .hdr .container{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;height:auto;padding:10px 16px}
-  .hdr .search{grid-column:1/-1;order:3}
-  @media(min-width:760px){.hdr .search{grid-column:auto;order:0;max-width:560px;margin:0 auto;width:100%}}
-  .iconbtn{position:relative;display:inline-flex;align-items:center;gap:6px;min-height:42px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--text);font:inherit;font-weight:600;cursor:pointer}
-  .iconbtn .n{background:var(--brand);color:#fff;border-radius:99px;font-size:.72rem;min-width:20px;height:20px;display:grid;place-items:center;padding:0 5px}
-  .announce{background:var(--brand);color:#fff;text-align:center;padding:8px 12px;font-size:.88rem}
-  .hero{background:linear-gradient(135deg,var(--brand),#7c3aed);color:#fff;border-radius:16px;padding:22px 18px;margin:16px 0}
-  .hero h1{margin:0 0 4px;font-size:1.5rem}.hero p{margin:0;opacity:.92}
-  .chips{display:flex;gap:8px;overflow-x:auto;padding:2px 0 10px;scrollbar-width:thin}
-  .chip{flex:0 0 auto;border:1px solid var(--line);background:var(--surface);color:var(--text);border-radius:99px;padding:8px 16px;font:inherit;font-weight:600;cursor:pointer;white-space:nowrap}
-  .chip.on{background:var(--brand);color:#fff;border-color:var(--brand)}
-  .pgrid{display:grid;gap:12px;grid-template-columns:repeat(2,1fr)}
-  @media(min-width:640px){.pgrid{grid-template-columns:repeat(3,1fr)}}
-  @media(min-width:960px){.pgrid{grid-template-columns:repeat(4,1fr)}}
-  @media(min-width:1200px){.pgrid{grid-template-columns:repeat(5,1fr)}}
-  .pc{background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden;display:flex;flex-direction:column}
-  .pc .im{aspect-ratio:1/1;background:var(--bg);display:grid;place-items:center;cursor:pointer;font-size:2.2rem;font-weight:800;color:var(--muted)}
-  .pc .im img{width:100%;height:100%;object-fit:contain}
-  .pc .bd{padding:10px;display:flex;flex-direction:column;gap:4px;flex:1}
-  .pc .nm{font-weight:600;font-size:.9rem;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.6em;cursor:pointer}
-  .price{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 6px}.price b{font-size:1.05rem}.price s{color:var(--muted);font-size:.82rem}.price span{color:var(--ok);font-size:.8rem;font-weight:700;white-space:nowrap}
-  .pc .act{margin-top:auto;padding-top:6px}
-  .stepper{display:flex;align-items:center;justify-content:space-between;border:1px solid var(--brand);border-radius:10px;overflow:hidden}
-  .stepper button{width:44px;height:42px;border:0;background:var(--brand-l);color:var(--brand);font-size:1.2rem;font-weight:700;cursor:pointer}
-  .low{color:var(--warn);font-size:.78rem;font-weight:600}
-  dialog{width:min(560px,96vw);max-height:92vh;overflow:auto}
-  .cl{display:grid;grid-template-columns:56px 1fr auto;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
-  .cl .th{width:56px;height:56px;border-radius:8px;background:var(--bg);display:grid;place-items:center;font-weight:800;color:var(--muted);overflow:hidden}
-  .cl .th img{width:100%;height:100%;object-fit:contain}
-  .sum div{display:flex;justify-content:space-between;padding:3px 0}.sum .g{font-size:1.15rem;font-weight:800;border-top:1px solid var(--line);margin-top:6px;padding-top:8px}
-  .radios{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-  .radios label{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:10px;margin:0;font-weight:600;cursor:pointer}
-  .radios input{width:auto;min-height:0}
-  footer{padding:24px 16px 96px;text-align:center;color:var(--muted);font-size:.85rem}
-  footer a{color:var(--muted);margin:0 8px;text-decoration:underline}
-  .banners{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;margin:16px 0;scrollbar-width:none}
-  .banners::-webkit-scrollbar{display:none}
-  .bn{flex:0 0 100%;scroll-snap-align:center;position:relative;border-radius:16px;overflow:hidden;background:var(--bg);aspect-ratio:16/6;min-height:120px;display:block;color:#fff}
-  @media(min-width:900px){.bn{flex-basis:calc(50% - 6px)}}
-  .bn img{width:100%;height:100%;object-fit:cover;position:absolute;inset:0}
-  .bn .tx{position:absolute;left:0;right:0;bottom:0;padding:14px 16px;background:linear-gradient(transparent,rgba(0,0,0,.65))}
-  .bn .tx b{display:block;font-size:1.15rem}.bn .tx span{opacity:.92;font-size:.9rem}
-  .wa{position:fixed;right:16px;bottom:20px;z-index:30;width:52px;height:52px;border-radius:50%;background:#25d366;color:#fff;display:grid;place-items:center;box-shadow:var(--shadow);font-weight:800;font-size:.8rem}
-  .logo img{height:32px;width:auto;display:block}
-</style>
+<link rel="stylesheet" href="css/store.css">
 </head>
-<body>
+<body class="store">
 <div id="announce" class="announce hidden"></div>
-<header class="topbar hdr">
-  <div class="container">
+<header class="hdr">
+  <div class="hdr-main">
     <a class="logo" href="index.html" id="logo">Real<b>POS</b></a>
-    <div class="row" style="justify-self:end;order:2">
-      <a id="acct" class="iconbtn" href="login.html">Sign in</a>
-      <button id="cartBtn" class="iconbtn" type="button" aria-label="Open cart">Cart <span class="n" id="cartN">0</span></button>
+    <div class="actions">
+      <a id="acct" class="hbtn" href="login.html" aria-label="Account">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></svg>
+        <span class="lbl" id="acctT">Sign in</span></a>
+      <button id="cartBtn" class="hbtn" type="button" aria-label="Open cart">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8h14l-1.2 11.2a2 2 0 0 1-2 1.8H8.2a2 2 0 0 1-2-1.8L5 8z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>
+        <span class="lbl">Cart</span><span class="n zero" id="cartN">0</span></button>
     </div>
-    <div class="search"><input id="q" type="search" placeholder="Search products" aria-label="Search products"></div>
+    <div class="search">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      <input id="q" type="search" placeholder="Search for products" aria-label="Search products">
+    </div>
   </div>
+  <nav class="catnav" aria-label="Categories"><div id="chips" class="chips"></div></nav>
 </header>
 
 <main class="container">
   <div id="banners" class="banners hidden"></div>
-  <div class="hero" id="hero"><h1 id="heroT">Shop online</h1><p id="heroS"></p></div>
-  <div id="chips" class="chips"></div>
-  <div id="grid" class="pgrid"></div>
-  <div class="row" style="justify-content:center;margin:16px 0"><button id="more" class="btn ghost hidden" type="button">Load more</button></div>
-  <p id="empty" class="muted hidden" style="text-align:center;padding:24px">No products found.</p>
+  <section class="hero" id="hero"><div><h1 id="heroT">Shop online</h1><p id="heroS"></p><a class="btn" href="#shop">Shop now</a></div></section>
+  <div class="trust" id="trust"></div>
+
+  <section id="shop">
+    <div class="sec-h">
+      <div><h2 id="secT">All products</h2><div class="cnt" id="cnt"></div></div>
+      <select id="sort" class="sort" aria-label="Sort products">
+        <option value="name">Sort: A to Z</option><option value="price_asc">Price: low to high</option><option value="price_desc">Price: high to low</option>
+      </select>
+    </div>
+    <div id="grid" class="pgrid"></div>
+    <div id="empty" class="empty hidden"><b>No products found</b>Try a different search or category.</div>
+    <div class="more-wrap"><button id="more" class="btn ghost hidden" type="button">Show more products</button></div>
+  </section>
 </main>
-<footer><div id="footLinks"></div><div id="foot"></div></footer>
-<a id="wa" class="wa hidden" href="#" target="_blank" rel="noopener" aria-label="Chat on WhatsApp">Chat</a>
+
+<footer class="sfoot">
+  <div class="container">
+    <div class="cols">
+      <div><div class="logo" id="footLogo">Real<b>POS</b></div><p id="foot"></p></div>
+      <div><h4>Help and policies</h4><div id="footLinks"></div></div>
+      <div><h4>Your account</h4><a href="my-orders.html">My orders</a><a href="login.html">Sign in or create account</a></div>
+    </div>
+    <div class="legal" id="legal"></div>
+  </div>
+</footer>
+
+<button id="cartBar" class="cartbar hidden" type="button"><span>View cart<small id="cbN"></small></span><span id="cbT"></span></button>
+<a id="wa" class="wa hidden" href="#" target="_blank" rel="noopener" aria-label="Chat on WhatsApp"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm5.2 14.1c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.3-.7-2.8-1.2-4.6-4-4.7-4.2-.1-.2-1.1-1.5-1.1-2.8s.7-2 1-2.3c.2-.2.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 2c.1.2.1.4 0 .5l-.4.6c-.1.1-.3.3-.1.6.2.3.8 1.3 1.7 2.1 1.2 1 2.1 1.3 2.4 1.5.3.1.5.1.6-.1l.9-1.1c.2-.2.4-.2.6-.1l1.9.9c.3.1.5.2.5.3.1.1.1.6-.1 1.1z"/></svg></a>
 
 <!-- Product -->
-<dialog id="dlgP"><div id="pBody"></div><div class="right" style="margin-top:12px"><button class="btn ghost" id="pClose" type="button">Close</button></div></dialog>
+<dialog id="dlgP"><button class="dclose" id="pClose" type="button" aria-label="Close">&times;</button><div id="pBody"></div></dialog>
 
-<!-- Cart -->
+<!-- Cart drawer -->
 <dialog id="dlgCart">
-  <h2>Your cart</h2>
+  <div class="dh"><h2>Your cart</h2><button class="xbtn" id="cartClose" type="button" aria-label="Close cart">&times;</button></div>
   <div id="cartLines"></div>
-  <div class="sum" id="cartSum"></div>
-  <div class="row between" style="margin-top:12px"><button class="btn ghost" id="cartClose" type="button">Keep shopping</button><button class="btn" id="toCheckout" type="button">Checkout</button></div>
+  <div id="shipBox" class="ship hidden"></div>
+  <div class="dfoot">
+    <div class="sum" id="cartSum"></div>
+    <button class="btn block" id="toCheckout" type="button" style="min-height:50px;margin-top:12px">Checkout</button>
+  </div>
 </dialog>
 
 <!-- Checkout -->
@@ -93,22 +83,26 @@
   <form id="formCo" class="stack" method="dialog">
     <h2>Checkout</h2>
     <div class="radios"><label><input type="radio" name="ful" value="delivery" checked> Home delivery</label><label><input type="radio" name="ful" value="pickup"> Store pickup</label></div>
-    <div><label>Full name</label><input id="co_name" required maxlength="100" autocomplete="name"></div>
-    <div><label>Mobile number</label><input id="co_phone" required inputmode="numeric" pattern="[0-9]{10}" maxlength="10" placeholder="10-digit number" autocomplete="tel-national"></div>
+    <div class="co-h">Your details</div>
+    <div><label for="co_name">Full name</label><input id="co_name" required maxlength="100" autocomplete="name"></div>
+    <div><label for="co_phone">Mobile number</label><input id="co_phone" required inputmode="numeric" pattern="[0-9]{10}" maxlength="10" placeholder="10-digit number" autocomplete="tel-national"></div>
     <div id="addrBox" class="stack">
-      <div><label>Delivery address</label><textarea id="co_addr" rows="3" maxlength="300" autocomplete="street-address"></textarea></div>
-      <div><label>Pincode</label><input id="co_pin" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="postal-code"></div>
+      <div><label for="co_addr">Delivery address</label><textarea id="co_addr" rows="3" maxlength="300" autocomplete="street-address"></textarea></div>
+      <div><label for="co_pin">Pincode</label><input id="co_pin" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="postal-code"></div>
     </div>
-    <div><label>Note (optional)</label><input id="co_note" maxlength="150"></div>
-    <div><label>Payment</label><div class="radios" id="payBox"></div><div class="muted" id="payHint" style="font-size:.85rem;margin-top:6px"></div></div>
+    <div><label for="co_note">Note (optional)</label><input id="co_note" maxlength="150"></div>
+    <div class="co-h">Payment</div>
+    <div><div class="radios" id="payBox"></div><div class="muted" id="payHint" style="font-size:.85rem;margin-top:8px"></div></div>
     <div class="sum" id="coSum"></div>
-    <div class="row between"><button type="button" class="btn ghost" id="coBack">Back</button><button class="btn" id="coGo" type="submit">Place order</button></div>
+    <div class="row between"><button type="button" class="btn ghost" id="coBack">Back to cart</button><button class="btn" id="coGo" type="submit" style="min-width:150px">Place order</button></div>
   </form>
 </dialog>
 
 <!-- Success -->
-<dialog id="dlgOk" style="text-align:center"><h2>Order placed 🎉</h2><p id="okMsg"></p>
-  <div class="row between"><a class="btn ghost" href="my-orders.html">My orders</a><button class="btn" id="okClose" type="button">Continue shopping</button></div></dialog>
+<dialog id="dlgOk" style="text-align:center;width:min(440px,94vw)">
+  <svg viewBox="0 0 24 24" width="56" height="56" fill="none" stroke="var(--brand)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="margin:0 auto 8px"><circle cx="12" cy="12" r="10"/><path d="M7.5 12.5l3 3 6-6.5"/></svg>
+  <h2>Order placed</h2><p id="okMsg" class="muted"></p>
+  <div class="row" style="justify-content:center;margin-top:16px"><a class="btn ghost" href="my-orders.html">My orders</a><button class="btn" id="okClose" type="button">Continue shopping</button></div></dialog>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.52.0"></script>
 <script src="js/config.js"></script>
@@ -127,9 +121,18 @@
   const safeUrl = u => /^(https:\/\/|[a-z0-9\-_\/]+\.html(\?[^\s"'<>]*)?$|#)/i.test(u || "") ? u : "";
   $("logo").innerHTML = safeUrl(S.logo_url) && /^https:/i.test(S.logo_url) ? `<img src="${esc(S.logo_url)}" alt="${esc(S.shop_name)}" onerror="this.replaceWith(document.createTextNode('${esc(S.shop_name).replace(/'/g, "")}'))">` : esc(S.shop_name);
   if (S.announcement) { $("announce").textContent = S.announcement; $("announce").classList.remove("hidden"); }
-  $("heroT").textContent = S.hero_title || "Shop online";
-  $("heroS").textContent = S.hero_subtitle || (Number(S.free_delivery_above) > 0 ? `Free delivery on orders above ${inr(S.free_delivery_above)}` : "");
-  $("foot").textContent = S.footer_text || ("© " + new Date().getFullYear() + " " + S.shop_name);
+  $("heroT").textContent = S.hero_title || ("Shop online from " + S.shop_name);
+  $("heroS").textContent = S.hero_subtitle || (Number(S.free_delivery_above) > 0 ? `Free delivery on orders above ${inr(S.free_delivery_above)}.` : "Order online and get it delivered or pick it up in store.");
+  $("footLogo").textContent = S.shop_name;
+  $("foot").textContent = S.footer_text || "";
+  $("legal").textContent = "© " + new Date().getFullYear() + " " + S.shop_name + ". All rights reserved.";
+  const ic = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+  const T = [];
+  T.push([ic('<path d="M3 7h11v9H3zM14 10h4l3 3v3h-7z"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/>'), Number(S.free_delivery_above) > 0 ? "Free delivery" : "Home delivery", Number(S.free_delivery_above) > 0 ? "On orders above " + inr(S.free_delivery_above) : "To your doorstep"]);
+  T.push([ic('<path d="M4 9l1.5-5h13L20 9M4 9v11h16V9M4 9h16M10 20v-6h4v6"/>'), "Store pickup", "Collect from the shop"]);
+  if (S.cod_enabled !== false) T.push([ic('<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>'), "Cash on delivery", "Pay when you receive"]);
+  if (S.razorpay_enabled === true) T.push([ic('<path d="M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>'), "Secure online payment", "UPI and cards"]);
+  $("trust").innerHTML = T.slice(0, 4).map(t => `<div>${t[0]}<div><b>${esc(t[1])}</b><span>${esc(t[2])}</span></div></div>`).join("");
   const wa = String(S.whatsapp || "").replace(/\D/g, "");
   if (wa.length >= 10) { $("wa").href = "https://wa.me/" + wa; $("wa").classList.remove("hidden"); }
   // policy pages + banners (small, cached by the browser)
@@ -137,7 +140,7 @@
     $("footLinks").innerHTML = (pg.data || []).map(x => `<a href="page.html?slug=${encodeURIComponent(x.slug)}">${esc(x.title)}</a>`).join("");
     const list = bn.data || [];
     if (list.length) {
-      $("hero").classList.add("hidden"); $("banners").classList.remove("hidden");
+      $("hero").classList.add("hidden"); $("banners").classList.remove("hidden"); $("banners").classList.toggle("one", list.length === 1);
       $("banners").innerHTML = list.map(b => { const href = safeUrl(b.link), inner = `<img src="${esc(b.image_url)}" alt="${esc(b.title || "")}" loading="lazy" decoding="async" onerror="this.remove()">${b.title || b.subtitle ? `<div class="tx"><b>${esc(b.title || "")}</b><span>${esc(b.subtitle || "")}</span></div>` : ""}`;
         return href ? `<a class="bn" href="${esc(href)}" ${/^https:/i.test(href) ? 'target="_blank" rel="noopener"' : ""}>${inner}</a>` : `<div class="bn">${inner}</div>`; }).join("");
     }
@@ -147,8 +150,8 @@
   const prof = await RP.profile();
   if (prof) {
     const a = $("acct");
-    if (prof.role === "customer") { a.textContent = "My orders"; a.href = "my-orders.html"; }
-    else { a.textContent = "Workspace"; a.href = RP.home(prof.role); }
+    if (prof.role === "customer") { $("acctT").textContent = "My orders"; a.href = "my-orders.html"; }
+    else { $("acctT").textContent = "Workspace"; a.href = RP.home(prof.role); }
   }
 
   // ---------- cart (localStorage) ----------
@@ -157,8 +160,14 @@
   const saveCart = () => { try { localStorage.setItem("rp_cart", JSON.stringify(cart)); } catch (e) {} drawBadge(); };
   const count = () => Object.values(cart).reduce((a, c) => a + c.qty, 0);
   const subtotal = () => Object.values(cart).reduce((a, c) => a + c.qty * c.price, 0);
-  function drawBadge() { $("cartN").textContent = count(); }
+  function drawBadge() {
+    const n = count();
+    $("cartN").textContent = n; $("cartN").classList.toggle("zero", n === 0);
+    $("cartBar").classList.toggle("hidden", n === 0);
+    $("cbN").textContent = n + (n === 1 ? " item" : " items"); $("cbT").textContent = inr(subtotal());
+  }
   drawBadge();
+  $("cartBar").onclick = () => $("cartBtn").click();
 
   function setQty(p, q) {
     const cap = stock[p.id] ?? 0;
@@ -168,15 +177,17 @@
   }
 
   // ---------- catalogue ----------
-  let cats = [], items = [], total = 0, catId = "", term = "";
+  let cats = [], items = [], total = 0, catId = "", term = "", sort = "name";
   cats = (await db.from("categories").select("id,name").eq("active", true).order("sort").order("name")).data || [];
   $("chips").innerHTML = `<button class="chip on" data-c="">All</button>` + cats.map(c => `<button class="chip" data-c="${c.id}">${esc(c.name)}</button>`).join("");
-  $("chips").onclick = e => { const b = e.target.closest("[data-c]"); if (!b) return; catId = b.dataset.c; [...$("chips").children].forEach(x => x.classList.toggle("on", x === b)); load(true); };
+  $("chips").onclick = e => { const b = e.target.closest("[data-c]"); if (!b) return; catId = b.dataset.c; [...$("chips").children].forEach(x => x.classList.toggle("on", x === b)); $("secT").textContent = catId ? b.textContent : "All products"; load(true); };
+  $("sort").onchange = e => { sort = e.target.value; load(true); };
 
   async function load(reset) {
-    if (reset) items = [];
+    if (reset) { items = []; $("grid").innerHTML = '<div class="sk"></div>'.repeat(10); $("empty").classList.add("hidden"); $("more").classList.add("hidden"); }
+    const ord = sort === "price_asc" ? ["price", true] : sort === "price_desc" ? ["price", false] : ["name", true];
     let q = db.from("products").select("id,name,description,price,mrp,image_url,category_id", { count: "exact" })
-      .eq("active", true).eq("show_online", true).order("name").range(items.length, items.length + PAGE - 1);
+      .eq("active", true).eq("show_online", true).order(ord[0], { ascending: ord[1] }).order("name").range(items.length, items.length + PAGE - 1);
     if (catId) q = q.eq("category_id", catId);
     const s = term.replace(/[,()%*]/g, " ").trim();
     if (s) q = q.or(`name.ilike.%${s}%,description.ilike.%${s}%`);
@@ -190,14 +201,15 @@
     $("grid").innerHTML = items.map(p => {
       const cap = stock[p.id] || 0, inCart = cart[p.id]?.qty || 0;
       const off = Number(p.mrp) > Number(p.price) ? Math.round((p.mrp - p.price) / p.mrp * 100) : 0;
-      return `<article class="pc"><div class="im" data-open="${p.id}">${p.image_url ? `<img src="${esc(p.image_url)}" alt="${esc(p.name)}" loading="lazy" decoding="async" width="300" height="300" onerror="this.remove()">` : esc(p.name.charAt(0).toUpperCase())}</div>
+      return `<article class="pc"><div class="im" data-open="${p.id}">${p.image_url ? `<img src="${esc(p.image_url)}" alt="${esc(p.name)}" loading="lazy" decoding="async" width="300" height="300" onerror="this.remove()">` : esc(p.name.charAt(0).toUpperCase())}${off ? `<span class="tag">${off}% off</span>` : ""}</div>
         <div class="bd"><div class="nm" data-open="${p.id}">${esc(p.name)}</div>
-        <div class="price"><b>${inr(p.price).replace(".00", "")}</b>${off ? `<s>${inr(p.mrp).replace(".00", "")}</s><span>${off}% off</span>` : ""}</div>
+        <div class="price"><b>${inr(p.price).replace(".00", "")}</b>${off ? `<s>${inr(p.mrp).replace(".00", "")}</s>` : ""}</div>
         ${cap > 0 && cap <= 5 ? `<div class="low">Only ${cap} left</div>` : ""}
         <div class="act">${cap <= 0 ? `<button class="btn ghost block" disabled>Out of stock</button>`
           : inCart ? `<div class="stepper"><button data-dec="${p.id}" aria-label="Remove one">−</button><b>${inCart}</b><button data-inc="${p.id}" aria-label="Add one">+</button></div>`
-          : `<button class="btn block" data-add="${p.id}">Add to cart</button>`}</div></div></article>`;
+          : `<button class="btn line block" data-add="${p.id}">Add to cart</button>`}</div></div></article>`;
     }).join("");
+    $("cnt").textContent = total ? total + (total === 1 ? " product" : " products") : "";
     $("empty").classList.toggle("hidden", items.length > 0);
     $("more").classList.toggle("hidden", items.length >= total);
   }
@@ -214,11 +226,14 @@
 
   function openProduct(p) {
     const cap = stock[p.id] || 0;
-    $("pBody").innerHTML = `${p.image_url ? `<img src="${esc(p.image_url)}" alt="${esc(p.name)}" style="max-height:320px;margin:0 auto 12px;object-fit:contain" onerror="this.remove()">` : ""}
-      <h2>${esc(p.name)}</h2><p class="price"><b style="font-size:1.3rem">${inr(p.price)}</b>${Number(p.mrp) > Number(p.price) ? `<s>${inr(p.mrp)}</s>` : ""}</p>
-      <p class="muted" style="font-size:.85rem;margin-top:-6px">Inclusive of all taxes</p>
-      ${p.description ? `<p style="white-space:pre-line">${esc(p.description)}</p>` : ""}
-      ${cap > 0 ? `<button class="btn block" id="pAdd">Add to cart</button>` : `<button class="btn ghost block" disabled>Out of stock</button>`}`;
+    const off = Number(p.mrp) > Number(p.price) ? Math.round((p.mrp - p.price) / p.mrp * 100) : 0;
+    $("pBody").innerHTML = `<div class="pd"><div class="pimg">${p.image_url ? `<img src="${esc(p.image_url)}" alt="${esc(p.name)}" onerror="this.remove()">` : `<span style="font-size:4rem;font-weight:700;color:#c4cad4">${esc(p.name.charAt(0).toUpperCase())}</span>`}</div>
+      <div class="pinfo"><h2>${esc(p.name)}</h2>
+      <div class="price"><b>${inr(p.price)}</b>${off ? `<s>${inr(p.mrp)}</s><span class="badge bad">${off}% off</span>` : ""}</div>
+      <div class="muted" style="font-size:.85rem;margin-top:-6px">Inclusive of all taxes</div>
+      ${cap > 0 && cap <= 5 ? `<div class="low">Only ${cap} left</div>` : ""}
+      ${p.description ? `<p class="desc">${esc(p.description)}</p>` : ""}
+      <div style="margin-top:auto">${cap > 0 ? `<button class="btn block" id="pAdd" style="min-height:50px">Add to cart</button>` : `<button class="btn ghost block" disabled>Out of stock</button>`}</div></div></div>`;
     if (cap > 0) $("pAdd").onclick = () => { setQty(p, (cart[p.id]?.qty || 0) + 1); RP.toast("Added to cart"); };
     $("dlgP").showModal();
   }
@@ -243,10 +258,14 @@
   function drawCart() {
     const rows = Object.entries(cart);
     $("cartLines").innerHTML = rows.map(([id, c]) => `<div class="cl"><div class="th">${c.img ? `<img src="${esc(c.img)}" alt="" onerror="this.remove()">` : esc(c.name.charAt(0))}</div>
-      <div><b>${esc(c.name)}</b><div class="muted">${inr(c.price)} each</div></div>
-      <div class="stepper" style="width:118px"><button data-d="${id}" aria-label="Remove one">−</button><b>${c.qty}</b><button data-i="${id}" aria-label="Add one">+</button></div></div>`).join("") || `<p class="muted">Your cart is empty.</p>`;
-    $("cartSum").innerHTML = rows.length ? `<div><span>Subtotal</span><span>${inr(subtotal())}</span></div>
-      <div class="muted" style="font-size:.85rem">${Number(S.free_delivery_above) > 0 ? "Delivery " + inr(S.delivery_charge) + ", free above " + inr(S.free_delivery_above) : "Delivery " + inr(S.delivery_charge)}</div>` : "";
+      <div><div class="nm2">${esc(c.name)}</div><div class="muted" style="font-size:.85rem">${inr(c.price)} each</div></div>
+      <div class="stepper"><button data-d="${id}" aria-label="Remove one">−</button><b>${c.qty}</b><button data-i="${id}" aria-label="Add one">+</button></div></div>`).join("")
+      || `<div class="cart-empty"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8h14l-1.2 11.2a2 2 0 0 1-2 1.8H8.2a2 2 0 0 1-2-1.8L5 8z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg><b style="display:block;color:var(--text)">Your cart is empty</b>Add a few products to get started.</div>`;
+    const free = Number(S.free_delivery_above) || 0, sub = subtotal();
+    $("shipBox").classList.toggle("hidden", !(rows.length && free > 0));
+    if (rows.length && free > 0) $("shipBox").innerHTML = sub >= free ? `<b>You have free delivery on this order.</b>` : `Add <b>${inr(free - sub)}</b> more for free delivery<div class="bar"><i style="width:${Math.min(100, sub / free * 100)}%"></i></div>`;
+    $("cartSum").innerHTML = rows.length ? `<div><span>Subtotal</span><span>${inr(sub)}</span></div>
+      <div class="muted" style="font-size:.84rem">Delivery and taxes are calculated at checkout.</div>` : "";
     $("toCheckout").disabled = !rows.length;
   }
   $("cartBtn").onclick = async () => { $("dlgCart").showModal(); drawCart(); await refreshCart(); drawCart(); drawGrid(); };
@@ -314,6 +333,7 @@
   };
   $("okClose").onclick = () => $("dlgOk").close();
 
+  document.querySelectorAll("dialog").forEach(d => d.addEventListener("click", e => { if (e.target === d) d.close(); }));
   await load(true);
 })();
 </script>
