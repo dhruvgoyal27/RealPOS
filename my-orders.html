@@ -4,26 +4,31 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>My orders · RealPOS</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/styles.css">
+<link rel="stylesheet" href="css/store.css">
 <style>
   dialog{width:min(800px,96vw);max-height:92vh;overflow:auto}
   .oc{display:grid;gap:6px}
   .steps{display:flex;gap:4px;margin-top:6px}
   .steps i{flex:1;height:6px;border-radius:99px;background:var(--line)}
   .steps i.on{background:var(--brand)}
+  .oc{padding:18px}
 </style>
 </head>
-<body>
-<header class="topbar">
-  <div class="container">
-    <a class="logo" href="index.html">Real<b>POS</b></a>
-    <div class="row"><a class="btn ghost" href="index.html" style="min-height:36px;padding:0 12px">Shop</a><a id="out" class="btn ghost" href="#" style="min-height:36px;padding:0 12px">Sign out</a></div>
+<body class="store">
+<header class="hdr">
+  <div class="hdr-main" style="grid-template-columns:auto 1fr auto">
+    <a class="logo" href="index.html" id="logo">Real<b>POS</b></a><span></span>
+    <div class="actions"><a class="hbtn" href="index.html"><span>Continue shopping</span></a><a id="out" class="hbtn" href="#"><span>Sign out</span></a></div>
   </div>
 </header>
-<main class="container" style="padding-top:16px;padding-bottom:40px">
+<main class="page-wrap">
   <h1>My orders</h1>
+  <p class="muted" style="margin:-6px 0 20px">Track your orders and download bills.</p>
   <div id="list" class="stack"><p class="muted">Loading…</p></div>
-  <div class="row" style="justify-content:center;margin:16px 0"><button id="more" class="btn ghost hidden" type="button">Load more</button></div>
+  <div class="row" style="justify-content:center;margin:20px 0"><button id="more" class="btn ghost hidden" type="button">Show more orders</button></div>
 </main>
 <dialog id="dlg"><div id="body"></div>
   <div class="row between" style="margin-top:12px"><button class="btn ghost" id="close" type="button">Close</button><button class="btn" id="print" type="button">Print / Save PDF</button></div></dialog>
