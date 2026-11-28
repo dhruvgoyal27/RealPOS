@@ -4,33 +4,53 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Sign in · RealPOS</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
 <main class="auth">
-  <div class="card stack">
-    <div class="logo" style="font-size:1.5rem">Real<b>POS</b></div>
-    <div class="tabs" role="tablist">
-      <button id="tabIn" class="on" type="button">Sign in</button>
-      <button id="tabUp" type="button">Create account</button>
+  <section class="panel">
+    <div class="box">
+      <a class="logo mobile-logo" href="index.html">Real<b>POS</b></a>
+      <h1 id="hTitle">Welcome back</h1>
+      <p class="sub" id="hSub">Sign in to track orders or open your workspace.</p>
+      <div class="tabs" role="tablist">
+        <button id="tabIn" class="on" type="button">Sign in</button>
+        <button id="tabUp" type="button">Create account</button>
+      </div>
+
+      <form id="formIn" class="stack">
+        <div><label for="inEmail">Email</label><input id="inEmail" type="email" autocomplete="username" required placeholder="you@example.com"></div>
+        <div><label for="inPass">Password</label><input id="inPass" type="password" autocomplete="current-password" required></div>
+        <button class="btn block" type="submit" style="min-height:48px">Sign in</button>
+      </form>
+
+      <form id="formUp" class="stack hidden">
+        <div><label for="upName">Full name</label><input id="upName" autocomplete="name" required></div>
+        <div><label for="upEmail">Email</label><input id="upEmail" type="email" autocomplete="email" required placeholder="you@example.com"></div>
+        <div><label for="upPass">Password (at least 8 characters)</label><input id="upPass" type="password" minlength="8" autocomplete="new-password" required></div>
+        <button class="btn block" type="submit" style="min-height:48px">Create customer account</button>
+        <p class="muted" style="font-size:.82rem;margin:0">Staff accounts are created by the shop admin.</p>
+      </form>
+
+      <p id="cfgWarn" class="badge warn hidden" style="margin-top:14px">Set your Supabase URL and key in js/config.js</p>
+      <a class="auth-home" href="index.html">&larr; Back to the shop</a>
     </div>
-
-    <form id="formIn" class="stack">
-      <div><label for="inEmail">Email</label><input id="inEmail" type="email" autocomplete="username" required></div>
-      <div><label for="inPass">Password</label><input id="inPass" type="password" autocomplete="current-password" required></div>
-      <button class="btn block" type="submit">Sign in</button>
-    </form>
-
-    <form id="formUp" class="stack hidden">
-      <div><label for="upName">Full name</label><input id="upName" autocomplete="name" required></div>
-      <div><label for="upEmail">Email</label><input id="upEmail" type="email" autocomplete="email" required></div>
-      <div><label for="upPass">Password (min 8 characters)</label><input id="upPass" type="password" minlength="8" autocomplete="new-password" required></div>
-      <button class="btn block" type="submit">Create customer account</button>
-      <p class="muted" style="font-size:.8rem;margin:0">Staff accounts are created by the shop admin.</p>
-    </form>
-
-    <p id="cfgWarn" class="badge warn hidden">Set your Supabase URL and key in js/config.js</p>
-  </div>
+  </section>
+  <aside class="side">
+    <a class="logo" href="index.html">Real<b>POS</b></a>
+    <div>
+      <h2>Shopping, billing and stock in one place</h2>
+      <p>Customers order online. Staff bill at the counter and deliver. The shop owner sees everything.</p>
+      <ul>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Track every order from placed to delivered</li>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>GST bills you can print or save as PDF</li>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Pay on delivery or online</li>
+      </ul>
+    </div>
+    <span style="opacity:.7;font-size:.85rem">Secure sign-in</span>
+  </aside>
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.52.0"></script>
@@ -43,6 +63,8 @@
     $("formIn").classList.toggle("hidden", up);
     $("formUp").classList.toggle("hidden", !up);
     $("tabIn").classList.toggle("on", !up);
+    $("hTitle").textContent = up ? "Create your account" : "Welcome back";
+    $("hSub").textContent = up ? "Sign up to place orders and track deliveries." : "Sign in to track orders or open your workspace.";
     $("tabUp").classList.toggle("on", up);
   };
   $("tabIn").onclick = () => show(false);
