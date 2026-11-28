@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Delivery · RealPOS</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/styles.css">
 <style>
   .dc{display:grid;gap:8px}
@@ -14,14 +16,14 @@
   dialog{width:min(420px,94vw)}
 </style>
 </head>
-<body>
+<body class="erp">
 <header class="topbar">
   <div class="container">
     <a class="logo" href="delivery.html">Real<b>POS</b> · Delivery</a>
     <div class="row"><span id="who" class="badge"></span><a id="out" class="btn ghost" href="#" style="min-height:36px;padding:0 12px">Sign out</a></div>
   </div>
 </header>
-<main class="container" style="padding-top:16px;padding-bottom:40px">
+<main class="container" style="padding-top:16px;padding-bottom:40px;max-width:720px">
   <div class="card row between" style="margin-bottom:12px"><div><span class="muted">Cash to hand over to the shop</span><b id="cash" style="display:block;font-size:1.5rem">₹0.00</b></div>
     <button class="btn ghost" id="refresh" type="button">Refresh</button></div>
   <div class="tabs2"><button class="on" data-t="todo">To deliver</button><button data-t="hist">History</button></div>
