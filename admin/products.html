@@ -14,7 +14,7 @@
   .fgrid .full{grid-column:1/-1}
   .thumb{width:40px;height:40px;border-radius:8px;object-fit:cover;background:var(--bg)}
   .toolbar{display:grid;gap:8px;grid-template-columns:1fr}
-  @media(min-width:700px){.toolbar{grid-template-columns:2fr 1fr 1fr auto auto}}
+  @media(min-width:700px){.toolbar{grid-template-columns:2fr 1fr 1fr auto auto auto}}
 </style>
 </head>
 <body class="erp">
@@ -29,6 +29,7 @@
       <div><label>Barcode</label><input id="f_barcode" maxlength="60" inputmode="numeric"></div>
       <div><label>Category</label><select id="f_cat"></select></div>
       <div><label>HSN code</label><input id="f_hsn" maxlength="12" inputmode="numeric"></div>
+      <div><label>Pack size / unit (shown on shop)</label><input id="f_unit" maxlength="30" placeholder="e.g. 1 kg, 500 ml, 6 pcs"></div>
       <div><label>GST rate %</label><input id="f_gst" type="number" min="0" max="40" step="0.01" value="18" required></div>
       <div><label>MRP (incl. GST)</label><input id="f_mrp" type="number" min="0" step="0.01"></div>
       <div><label>Selling price (incl. GST)</label><input id="f_price" type="number" min="0" step="0.01" required></div>
@@ -68,6 +69,16 @@
   </div>
 </dialog>
 
+<dialog id="dlgImport" style="width:min(640px,96vw)">
+  <div class="stack">
+    <h2>Import products from CSV</h2>
+    <p class="muted" style="margin:0">One row per product. Required columns: <b>name</b> and <b>price</b>. Optional: category, unit, sku, barcode, hsn, gst_rate, mrp, cost, stock, image_url, description, show_online (yes/no). A row whose <b>sku</b> already exists updates that product. Stock is set for the outlet selected on this page.</p>
+    <div class="row" style="flex-wrap:wrap"><button class="btn ghost" id="impTpl" type="button">Download template</button><input id="impFile" type="file" accept=".csv,text/csv" style="max-width:300px"></div>
+    <div id="impPrev" class="muted"></div>
+    <div class="row between"><button class="btn ghost" id="impClose" type="button">Close</button><button class="btn" id="impGo" type="button" disabled>Import</button></div>
+  </div>
+</dialog>
+
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.52.0"></script>
 <script src="../js/config.js"></script>
 <script src="../js/app.js"></script>
@@ -84,6 +95,7 @@ RP.mountAdmin("products", "Products", async (el) => {
       <input id="q" type="search" placeholder="Search name, SKU or barcode">
       <select id="catF"><option value="">All categories</option></select>
       <select id="outF"></select>
+      <button class="btn ghost" id="btnImport" type="button">Import CSV</button>
       <button class="btn ghost" id="btnCats" type="button">Categories</button>
       <button class="btn" id="btnAdd" type="button">+ Product</button>
     </div>
@@ -151,7 +163,7 @@ RP.mountAdmin("products", "Products", async (el) => {
     const set = (id, v) => ($(id).value = v ?? "");
     set("f_name", p?.name); set("f_sku", p?.sku); set("f_barcode", p?.barcode); set("f_cat", p?.category_id || "");
     set("f_hsn", p?.hsn); set("f_gst", p?.gst_rate ?? 18); set("f_mrp", p?.mrp); set("f_price", p?.price);
-    set("f_cost", costOf(p)); set("f_img", p?.image_url); set("f_desc", p?.description);
+    set("f_unit", p?.unit); set("f_cost", costOf(p)); set("f_img", p?.image_url); set("f_desc", p?.description);
     $("f_online").checked = p ? p.show_online : true; $("f_active").checked = p ? p.active : true;
     $("dlgProduct").showModal();
   }
@@ -162,7 +174,7 @@ RP.mountAdmin("products", "Products", async (el) => {
     const rec = {
       name: $("f_name").value.trim(), sku: $("f_sku").value.trim() || null, barcode: $("f_barcode").value.trim() || null,
       category_id: $("f_cat").value || null, hsn: $("f_hsn").value.trim() || null, gst_rate: num($("f_gst").value) ?? 18,
-      mrp: num($("f_mrp").value), price: num($("f_price").value),
+      unit: $("f_unit").value.trim() || null, mrp: num($("f_mrp").value), price: num($("f_price").value),
       image_url: $("f_img").value.trim() || null, description: $("f_desc").value.trim() || null,
       show_online: $("f_online").checked, active: $("f_active").checked
     };
@@ -202,7 +214,7 @@ RP.mountAdmin("products", "Products", async (el) => {
   // ---- categories dialog
   function drawCats() {
     $("catList").innerHTML = cats.map(c => `<div class="row between"><span>${esc(c.name)} ${c.active ? "" : '<span class="badge bad">Hidden</span>'}</span>
-      <span class="row"><button class="btn ghost" data-ren="${c.id}" style="min-height:34px">Rename</button>
+      <span class="row"><button class="btn ghost" data-img="${c.id}" style="min-height:34px">${c.image_url ? "Change image" : "Add image"}</button><button class="btn ghost" data-ren="${c.id}" style="min-height:34px">Rename</button>
       <button class="btn ghost" data-tog="${c.id}" style="min-height:34px">${c.active ? "Hide" : "Show"}</button></span></div>`).join("") || '<p class="muted">No categories yet.</p>';
   }
   $("btnCats").onclick = () => { drawCats(); $("dlgCats").showModal(); };
@@ -214,13 +226,103 @@ RP.mountAdmin("products", "Products", async (el) => {
     $("c_name").value = ""; await loadMeta(); drawCats();
   };
   $("catList").onclick = async e => {
-    const r = e.target.closest("[data-ren]"), g = e.target.closest("[data-tog]");
+    const r = e.target.closest("[data-ren]"), g = e.target.closest("[data-tog]"), im = e.target.closest("[data-img]");
+    if (im) {
+      const c = cats.find(x => x.id === im.dataset.img), u = prompt("Category image link (https://, square image looks best). Leave empty to remove.", c.image_url || "");
+      if (u !== null) {
+        if (u.trim() && !/^https:\/\//i.test(u.trim())) return RP.toast("Image link must start with https://", true);
+        const { error } = await db.from("categories").update({ image_url: u.trim() || null }).eq("id", c.id); if (error) RP.toast(error.message, true);
+      }
+    }
     if (r) {
       const c = cats.find(x => x.id === r.dataset.ren), n = prompt("Rename category", c.name);
       if (n && n.trim()) { const { error } = await db.from("categories").update({ name: n.trim() }).eq("id", c.id); if (error) RP.toast(error.message, true); }
     }
     if (g) { const c = cats.find(x => x.id === g.dataset.tog); await db.from("categories").update({ active: !c.active }).eq("id", c.id); }
     await loadMeta(); drawCats(); load(true);
+  };
+
+  // ---------- CSV import ----------
+  const parseCSV = text => {
+    const rows = []; let row = [], f = "", q = false; text = text.replace(/^\uFEFF/, "");
+    for (let i = 0; i < text.length; i++) { const c = text[i];
+      if (q) { if (c === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+      else if (c === '"') q = true; else if (c === ",") { row.push(f); f = ""; }
+      else if (c === "\n" || c === "\r") { if (c === "\r" && text[i + 1] === "\n") i++; row.push(f); f = ""; if (row.some(x => x.trim() !== "")) rows.push(row); row = []; }
+      else f += c; }
+    row.push(f); if (row.some(x => x.trim() !== "")) rows.push(row); return rows;
+  };
+  const TPL = [["name", "category", "unit", "sku", "barcode", "hsn", "gst_rate", "mrp", "price", "cost", "stock", "image_url", "description", "show_online"],
+    ["Tata Salt", "Atta, Rice & Dal", "1 kg", "SALT1", "8901234567890", "2501", "0", "28", "25", "20", "100", "", "Iodised salt", "yes"],
+    ["Parle-G Biscuit", "Bakery & Biscuits", "250 g", "PARLE250", "", "1905", "18", "30", "28", "22", "60", "", "", "yes"]];
+  const csvLine = r => r.map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",");
+  let impRows = [], impPlan = null;
+  $("btnImport").onclick = () => { $("impFile").value = ""; $("impPrev").textContent = ""; $("impGo").disabled = true; impPlan = null; $("dlgImport").showModal(); };
+  $("impClose").onclick = () => $("dlgImport").close();
+  $("impTpl").onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\uFEFF" + TPL.map(csvLine).join("\n")], { type: "text/csv" })); a.download = "realpos-products-template.csv"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); };
+  $("impFile").onchange = async e => {
+    const file = e.target.files[0]; if (!file) return;
+    if (file.size > 3 * 1024 * 1024) { $("impPrev").textContent = "File is too large (limit 3 MB). Split it into smaller files."; return; }
+    const all = parseCSV(await file.text()); if (all.length < 2) { $("impPrev").textContent = "No product rows found. Use the template for the right columns."; return; }
+    const head = all[0].map(h => h.trim().toLowerCase().replace(/[\s-]+/g, "_")), col = k => head.indexOf(k);
+    if (col("name") < 0 || col("price") < 0) { $("impPrev").textContent = "The file needs at least the columns name and price."; return; }
+    const get = (r, k) => (col(k) >= 0 ? String(r[col(k)] ?? "").trim() : "");
+    const { data: have } = await db.from("products").select("id,sku");
+    const bySku = new Map((have || []).filter(x => x.sku).map(x => [String(x.sku).toLowerCase(), x.id]));
+    const seen = new Set(), ok = [], bad = [];
+    all.slice(1).forEach((r, i) => {
+      const line = i + 2, name = get(r, "name"), price = Number(get(r, "price")), why = [];
+      if (!name) why.push("name is empty");
+      if (get(r, "price") === "" || !(price >= 0)) why.push("price is not a number");
+      const gst = get(r, "gst_rate") === "" ? 18 : Number(get(r, "gst_rate")); if (!(gst >= 0 && gst <= 40)) why.push("gst_rate must be 0 to 40");
+      const mrp = get(r, "mrp") === "" ? null : Number(get(r, "mrp")); if (mrp !== null && !(mrp >= 0)) why.push("mrp is not a number");
+      const cost = get(r, "cost") === "" ? null : Number(get(r, "cost")); if (cost !== null && !(cost >= 0)) why.push("cost is not a number");
+      const stk = get(r, "stock") === "" ? null : Number(get(r, "stock")); if (stk !== null && !(Number.isInteger(stk) && stk >= 0)) why.push("stock must be a whole number");
+      const sku = get(r, "sku"), key = sku.toLowerCase(); if (sku && seen.has(key)) why.push("sku repeated in this file"); if (sku) seen.add(key);
+      const img = get(r, "image_url"); if (img && !/^https:\/\//i.test(img)) why.push("image_url must start with https://");
+      if (why.length) return bad.push({ line, name, why: why.join(", ") });
+      ok.push({ line, name, category: get(r, "category"), sku: sku || null, existing: sku ? bySku.get(key) || null : null, stock: stk, cost,
+        rec: { name, sku: sku || null, barcode: get(r, "barcode") || null, hsn: get(r, "hsn") || null, gst_rate: gst, mrp, price, unit: get(r, "unit") || null, image_url: img || null,
+          description: get(r, "description") || null, show_online: !/^(no|n|false|0)$/i.test(get(r, "show_online") || "yes"), active: true } });
+    });
+    impRows = ok; impPlan = { ok, bad };
+    const upd = ok.filter(x => x.existing).length, newCats = [...new Set(ok.map(x => x.category).filter(c => c && !cats.some(k => k.name.toLowerCase() === c.toLowerCase())))];
+    $("impPrev").innerHTML = `<p><b>${ok.length - upd}</b> new products, <b>${upd}</b> to update${newCats.length ? `, <b>${newCats.length}</b> new categories (${esc(newCats.slice(0, 5).join(", "))}${newCats.length > 5 ? "…" : ""})` : ""}. <b style="color:${bad.length ? "var(--bad)" : "inherit"}">${bad.length}</b> rows skipped.</p>` +
+      (bad.length ? `<div style="max-height:140px;overflow:auto;font-size:.85rem">${bad.slice(0, 30).map(b => `Row ${b.line}${b.name ? " (" + esc(b.name) + ")" : ""}: ${esc(b.why)}`).join("<br>")}${bad.length > 30 ? "<br>…" : ""}</div>` : "");
+    $("impGo").disabled = !ok.length;
+  };
+  $("impGo").onclick = async () => {
+    if (!impPlan || !impPlan.ok.length) return; $("impGo").disabled = true; const ok = impPlan.ok; let done = 0, failed = [];
+    const step = t => ($("impPrev").innerHTML = `<p>${t}</p>`);
+    try {
+      // categories
+      step("Creating categories…");
+      const need = [...new Set(ok.map(x => x.category).filter(c => c && !cats.some(k => k.name.toLowerCase() === c.toLowerCase())))];
+      if (need.length) { const { error } = await db.from("categories").insert(need.map((name, i) => ({ name, sort: cats.length + i }))); if (error && !/duplicate/.test(error.message)) throw error; await loadMeta(); }
+      const cid = n => { const c = cats.find(k => k.name.toLowerCase() === String(n || "").toLowerCase()); return c ? c.id : null; };
+      // new products in chunks, existing ones one by one
+      const fresh = ok.filter(x => !x.existing), old = ok.filter(x => x.existing), idOf = new Map();
+      for (let i = 0; i < fresh.length; i += 100) {
+        step(`Adding products… ${Math.min(i + 100, fresh.length)} of ${fresh.length}`);
+        const chunk = fresh.slice(i, i + 100), { data, error } = await db.from("products").insert(chunk.map(x => Object.assign({}, x.rec, { category_id: cid(x.category) }))).select("id,sku,name");
+        if (error) { failed.push(`Rows ${chunk[0].line}-${chunk[chunk.length - 1].line}: ${error.message.includes("duplicate") ? "SKU or barcode already exists" : error.message}`); continue; }
+        (data || []).forEach(d => { const m = chunk.find(x => (x.sku && d.sku && x.sku.toLowerCase() === String(d.sku).toLowerCase()) || (!x.sku && x.name === d.name && !idOf.has(x))); if (m) { idOf.set(m, d.id); done++; } });
+      }
+      for (const x of old) {
+        const { error } = await db.from("products").update(Object.assign({}, x.rec, { category_id: cid(x.category) })).eq("id", x.existing);
+        if (error) failed.push(`Row ${x.line}: ${error.message}`); else { idOf.set(x, x.existing); done++; }
+      }
+      // costs and opening stock
+      const withCost = ok.filter(x => x.cost !== null && idOf.has(x));
+      for (let i = 0; i < withCost.length; i += 200) { step("Saving cost prices…"); await db.from("product_costs").upsert(withCost.slice(i, i + 200).map(x => ({ product_id: idOf.get(x), cost: x.cost }))); }
+      const withStock = ok.filter(x => x.stock !== null && idOf.has(x));
+      for (let i = 0; i < withStock.length; i += 5) {
+        step(`Setting stock… ${Math.min(i + 5, withStock.length)} of ${withStock.length}`);
+        await Promise.all(withStock.slice(i, i + 5).map(x => db.rpc("set_stock", { p_product: idOf.get(x), p_outlet: outletId, p_qty: x.stock, p_reason: "CSV import" })));
+      }
+    } catch (err) { failed.push(err.message || String(err)); }
+    $("impPrev").innerHTML = `<p><b>${done}</b> of ${ok.length} products imported.</p>` + (failed.length ? `<div style="color:var(--bad);font-size:.85rem">${failed.slice(0, 10).map(esc).join("<br>")}</div>` : "");
+    RP.toast(failed.length ? "Import finished with some errors" : "Import complete", !!failed.length); impPlan = null; load(true);
   };
 
   await loadMeta();
