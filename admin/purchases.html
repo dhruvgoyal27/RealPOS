@@ -9,6 +9,18 @@
 <link rel="stylesheet" href="../css/styles.css">
 <style>
   dialog{width:min(720px,96vw);max-height:92vh;overflow:auto}
+  #dlgPurchase{width:min(1180px,98vw)}
+  .fgrid3{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
+  .lines{overflow-x:auto;border:1px solid var(--line);border-radius:8px;margin-top:6px}
+  .lines table{min-width:1020px}
+  .lines input{min-height:32px;padding:4px 8px;width:92px;text-align:right}
+  .lines input.sm{width:64px}
+  .lines td.nm{min-width:170px;white-space:normal}
+  .lines .x{border:0;background:none;color:var(--bad);font-size:1.3rem;cursor:pointer}
+  .mg-pos{color:var(--ok);font-weight:600}.mg-neg{color:var(--bad);font-weight:600}
+  .totbox{width:100%;min-width:260px;max-width:360px;justify-self:end}
+  .totbox div{display:flex;justify-content:space-between;padding:3px 0}
+  .totbox .g{gap:16px;font-size:1.2rem;font-weight:700;border-top:1px solid var(--line);margin-top:6px;padding-top:8px}
   .fgrid{display:grid;gap:12px;grid-template-columns:1fr 1fr}.fgrid .full{grid-column:1/-1}
   .tabs2{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
   .tabs2 button{border:1px solid var(--line);background:var(--surface);color:var(--text);border-radius:99px;padding:8px 16px;font:inherit;font-weight:600;cursor:pointer}
@@ -28,17 +40,23 @@
 <dialog id="dlgPurchase">
   <form id="formPurchase" class="stack" method="dialog">
     <h2>Purchase bill entry</h2>
-    <div class="fgrid">
-      <div><label>Supplier</label><select id="pu_sup" required></select></div>
-      <div><label>Outlet (stock goes here)</label><select id="pu_out" required></select></div>
-      <div><label>Supplier invoice no.</label><input id="pu_inv" maxlength="40"></div>
-      <div><label>Invoice date</label><input id="pu_date" type="date" required></div>
-      <div class="full"><label>Receive against purchase order (optional)</label><select id="pu_po"><option value="">— none —</option></select></div>
+    <div class="fgrid3">
+      <div><label for="pu_sup">Supplier</label><select id="pu_sup" required></select></div>
+      <div><label for="pu_out">Outlet (stock goes here)</label><select id="pu_out" required></select></div>
+      <div><label for="pu_inv">Supplier invoice no.</label><input id="pu_inv" maxlength="40"></div>
+      <div><label for="pu_date">Invoice date</label><input id="pu_date" type="date" required></div>
+      <div><label for="pu_po">Receive against purchase order</label><select id="pu_po"><option value="">— none —</option></select></div>
+      <div><label for="pu_supply">Type of supply</label><select id="pu_supply"><option value="auto">Auto (from supplier state)</option><option value="intra">Same state (CGST + SGST)</option><option value="inter">Other state (IGST)</option></select></div>
+      <div><label for="pu_incl">Rates entered</label><select id="pu_incl"><option value="0">Without GST</option><option value="1">GST included</option></select></div>
+      <div><label for="pu_other">Freight / other charges</label><input id="pu_other" type="number" min="0" step="0.01" value="0"></div>
     </div>
     <div id="puEditor"></div>
-    <div class="fgrid"><div><label>Amount paid now</label><input id="pu_paid" type="number" min="0" step="0.01" value="0"></div>
-      <div class="right" style="align-self:end"><span class="muted">Total</span> <b id="pu_total" style="font-size:1.3rem">₹0.00</b></div></div>
-    <p class="muted" style="font-size:.85rem;margin:0">Saving increases stock and sets each product's cost price to the cost entered here.</p>
+    <div class="fgrid3">
+      <div><label for="pu_notes">Notes</label><input id="pu_notes" maxlength="200"></div>
+      <div><label for="pu_paid">Amount paid now</label><div class="row"><input id="pu_paid" type="number" min="0" step="0.01" value="0"><button type="button" class="btn ghost" id="pu_full">Full</button></div></div>
+      <div class="totbox" id="puTot"></div>
+    </div>
+    <p class="muted" style="font-size:.85rem;margin:0">Saving adds stock and sets each product's cost to the weighted average of old stock and this purchase (freight shared by value, GST excluded). Change a selling price in the table to update the product. Margin = selling price excluding GST against landed cost.</p>
     <div class="row between"><button type="button" class="btn ghost" id="puCancel">Close</button><button class="btn" id="puSave" type="submit">Save purchase</button></div>
   </form>
 </dialog>
@@ -52,7 +70,7 @@
     <h2 id="supTitle">Add supplier</h2>
     <div><label>Name</label><input id="su_name" required maxlength="120"></div>
     <div class="fgrid"><div><label>Phone</label><input id="su_phone" inputmode="tel" maxlength="15"></div><div><label>GSTIN</label><input id="su_gstin" maxlength="15" style="text-transform:uppercase"></div></div>
-    <div><label>Address</label><input id="su_addr" maxlength="200"></div>
+    <div class="fgrid"><div><label>Address</label><input id="su_addr" maxlength="200"></div><div><label>State (decides CGST/SGST or IGST)</label><input id="su_state" maxlength="40" placeholder="e.g. Maharashtra"></div></div>
     <div><label><input type="checkbox" id="su_active" style="width:auto;min-height:0" checked> Active</label></div>
     <div class="row between"><button type="button" class="btn ghost" id="suCancel">Cancel</button><button class="btn" type="submit">Save</button></div>
   </form>
@@ -94,7 +112,7 @@ RP.mountAdmin("purchases", "Purchases", async el => {
     <div class="tabs2"><button data-t="pur" class="on">Purchases</button><button data-t="po">Purchase orders</button><button data-t="sup">Suppliers</button></div>
     <section id="t_pur">
       <div class="row between" style="margin-bottom:12px;flex-wrap:wrap"><select id="pf_sup" style="max-width:260px"></select><button class="btn" id="newPur" type="button">+ Purchase bill</button></div>
-      <div class="table-wrap"><table><thead><tr><th>Entry</th><th>Date</th><th>Supplier</th><th>Invoice</th><th class="right">Total</th><th>Payment</th><th>Status</th><th></th></tr></thead><tbody id="purRows"></tbody></table></div>
+      <div class="table-wrap"><table><thead><tr><th>Entry</th><th>Date</th><th>Supplier</th><th>Invoice</th><th class="right">Taxable</th><th class="right">GST</th><th class="right">Total</th><th>Payment</th><th>Status</th><th></th></tr></thead><tbody id="purRows"></tbody></table></div>
       <div class="row between" style="margin-top:12px"><span class="muted" id="purCount"></span><button class="btn ghost hidden" id="purMore" type="button">Load more</button></div>
     </section>
     <section id="t_po" class="hidden">
@@ -162,60 +180,122 @@ RP.mountAdmin("purchases", "Purchases", async el => {
     const { data, count, error } = await q; if (error) return RP.toast(error.message, true);
     pur = pur.concat(data || []); purTotal = count || 0;
     $("purRows").innerHTML = pur.map(p => `<tr><td><b>${esc(p.entry_no)}</b></td><td>${esc(p.invoice_date || "")}</td><td>${esc(p.suppliers ? p.suppliers.name : "—")}</td><td>${esc(p.invoice_no || "—")}</td>
-      <td class="right">${inr(p.total)}</td><td>${payBadge(p)}${p.status !== "cancelled" ? ` <span class="muted">due ${inr(p.total - p.paid_amount)}</span>` : ""}</td>
+      <td class="right">${inr(p.taxable)}</td><td class="right">${inr(Number(p.cgst) + Number(p.sgst) + Number(p.igst))}</td><td class="right"><b>${inr(p.total)}</b></td><td>${payBadge(p)}${p.status !== "cancelled" ? ` <span class="muted">due ${inr(p.total - p.paid_amount)}</span>` : ""}</td>
       <td>${p.status === "cancelled" ? `<span class="badge bad" title="${esc(p.cancel_reason || "")}">Cancelled</span>` : '<span class="badge ok">Received</span>'}</td>
       <td class="right"><button class="btn ghost" data-v="${p.id}" style="min-height:34px">View</button>
       ${p.status !== "cancelled" ? `<button class="btn ghost" data-pay="${p.id}" style="min-height:34px">Pay</button><button class="btn ghost" data-x="${p.id}" style="min-height:34px;color:var(--bad)">Cancel</button>` : ""}</td></tr>`).join("")
-      || `<tr><td colspan="8" class="muted">No purchases yet.</td></tr>`;
+      || `<tr><td colspan="10" class="muted">No purchases yet.</td></tr>`;
     $("purCount").textContent = `${pur.length} of ${purTotal}`; $("purMore").classList.toggle("hidden", pur.length >= purTotal);
   }
   $("pf_sup").onchange = () => loadPur(true); $("purMore").onclick = () => loadPur(false);
 
-  const puEd = editor($("puEditor"), items => { $("pu_total").textContent = inr(items.reduce((a, x) => a + x.qty * x.cost, 0)); });
+  // ---------- purchase bill entry (GST, discount, freight, margin preview) ----------
+  const r2 = v => Math.round((Number(v) + Number.EPSILON) * 100) / 100;
+  const lines = [];          // {product_id,name,qty,rate,disc,gst,sell,sell0}
+  let shopState = "", supState = "";
+  const isInter = () => { const m = $("pu_supply").value; if (m === "inter") return true; if (m === "intra") return false;
+    return !!supState.trim() && !!shopState.trim() && supState.trim().toLowerCase() !== shopState.trim().toLowerCase(); };
+  $("puEditor").innerHTML = `<label>Items</label><input id="pu_q" type="search" placeholder="Search product by name, SKU or barcode to add"><div id="pu_res" class="ie-res stack" style="margin:8px 0"></div>
+    <div class="lines"><table><thead><tr><th>Item</th><th class="right">Qty</th><th class="right">Rate</th><th class="right">Disc %</th><th class="right">GST %</th><th class="right">Taxable</th><th class="right">GST</th><th class="right">Line total</th><th class="right">Cost / unit</th><th class="right">Sell price</th><th class="right">Margin</th><th></th></tr></thead><tbody id="pu_rows"></tbody></table></div>`;
+  function calc() {
+    const incl = $("pu_incl").value === "1", other = Math.max(0, Number($("pu_other").value) || 0);
+    let taxable = 0, gst = 0;
+    lines.forEach(l => { const gross = l.qty * l.rate * (1 - l.disc / 100);
+      l.tax = incl ? r2(gross / (1 + l.gst / 100)) : r2(gross); l.gstAmt = incl ? r2(gross - l.tax) : r2(l.tax * l.gst / 100); taxable += l.tax; gst += l.gstAmt; });
+    lines.forEach(l => { l.land = l.qty > 0 ? (l.tax + (taxable > 0 ? other * l.tax / taxable : 0)) / l.qty : 0;
+      const ex = l.sell / (1 + l.gst / 100); l.mgn = ex > 0 ? (ex - l.land) / ex * 100 : null; });
+    const raw = taxable + gst + other, total = Math.round(raw), inter = isInter();
+    return { taxable: r2(taxable), gst: r2(gst), other: r2(other), raw, total, round: r2(total - raw), inter };
+  }
+  function paint() {
+    const t = calc();
+    document.querySelectorAll("#pu_rows tr[data-i]").forEach(tr => { const l = lines[+tr.dataset.i]; if (!l) return;
+      tr.querySelector(".c-tax").textContent = inr(l.tax); tr.querySelector(".c-gst").textContent = inr(l.gstAmt); tr.querySelector(".c-tot").textContent = inr(l.tax + l.gstAmt);
+      tr.querySelector(".c-land").textContent = inr(l.land);
+      tr.querySelector(".c-mg").innerHTML = l.mgn === null ? "—" : `<span class="${l.mgn < 0 ? "mg-neg" : "mg-pos"}">${l.mgn.toFixed(1)}%</span>`; });
+    const half = r2(t.gst / 2);
+    $("puTot").innerHTML = `<div><span>Taxable value</span><b>${inr(t.taxable)}</b></div>` +
+      (t.inter ? `<div><span>IGST</span><span>${inr(t.gst)}</span></div>` : `<div><span>CGST</span><span>${inr(half)}</span></div><div><span>SGST</span><span>${inr(t.gst - half)}</span></div>`) +
+      (t.other ? `<div><span>Freight / other</span><span>${inr(t.other)}</span></div>` : "") + (t.round ? `<div><span>Round-off</span><span>${inr(t.round)}</span></div>` : "") +
+      `<div class="g"><span>Bill total</span><span>${inr(t.total)}</span></div>`;
+    $("pu_full").dataset.total = t.total;
+  }
+  function drawLines() {
+    $("pu_rows").innerHTML = lines.map((l, i) => `<tr data-i="${i}"><td class="nm"><b>${esc(l.name)}</b></td>
+      <td><input class="sm" type="number" min="1" step="1" value="${l.qty}" data-f="qty" aria-label="Quantity"></td>
+      <td><input type="number" min="0" step="0.01" value="${l.rate}" data-f="rate" aria-label="Rate"></td>
+      <td><input class="sm" type="number" min="0" max="100" step="0.01" value="${l.disc}" data-f="disc" aria-label="Discount percent"></td>
+      <td><input class="sm" type="number" min="0" max="100" step="0.01" value="${l.gst}" data-f="gst" aria-label="GST percent"></td>
+      <td class="right c-tax"></td><td class="right c-gst"></td><td class="right c-tot"></td><td class="right c-land"></td>
+      <td><input type="number" min="0" step="0.01" value="${l.sell}" data-f="sell" aria-label="Selling price"></td><td class="right c-mg"></td>
+      <td><button type="button" class="x" data-rm="${i}" aria-label="Remove">×</button></td></tr>`).join("") || `<tr><td colspan="12" class="muted">No items yet. Search above to add products.</td></tr>`;
+    paint();
+  }
+  $("pu_rows").oninput = e => { const tr = e.target.closest("tr[data-i]"); if (!tr || !e.target.dataset.f) return; lines[+tr.dataset.i][e.target.dataset.f] = Number(e.target.value) || 0; paint(); };
+  $("pu_rows").onclick = e => { const b = e.target.closest("[data-rm]"); if (b) { lines.splice(+b.dataset.rm, 1); drawLines(); } };
+  ["pu_incl", "pu_supply", "pu_other"].forEach(i => ($(i).oninput = paint));
+  const addLine = x => { const f = lines.find(l => l.product_id === x.product_id); if (f) f.qty += x.qty; else lines.push(x); drawLines(); };
+  let tq; $("pu_q").oninput = () => { clearTimeout(tq); tq = setTimeout(async () => {
+    const q = $("pu_q").value.replace(/[,()%*]/g, " ").trim(); if (!q) { $("pu_res").innerHTML = ""; return; }
+    const { data } = await db.from("products").select("id,name,sku,price,gst_rate,product_costs(cost)").eq("active", true).or(`name.ilike.%${q}%,sku.ilike.%${q}%,barcode.ilike.%${q}%`).limit(6);
+    $("pu_res").innerHTML = (data || []).map(p => `<button type="button" data-p='${esc(JSON.stringify({ id: p.id, name: p.name, price: Number(p.price), gst: Number(p.gst_rate), cost: costOf(p) }))}'>${esc(p.name)} <span class="muted">${esc(p.sku || "")} · sells ${inr(p.price)} · last cost ${inr(costOf(p))}</span></button>`).join("") || `<span class="muted">No match.</span>`;
+  }, 250); };
+  $("pu_res").onclick = e => { const b = e.target.closest("[data-p]"); if (!b) return; const p = JSON.parse(b.dataset.p);
+    addLine({ product_id: p.id, name: p.name, qty: 1, rate: p.cost > 0 ? Math.round(p.cost * 100) / 100 : 0, disc: 0, gst: p.gst, sell: p.price, sell0: p.price }); $("pu_q").value = ""; $("pu_res").innerHTML = ""; };
+  $("pu_full").onclick = () => { $("pu_paid").value = $("pu_full").dataset.total || 0; };
+  async function setSupplier() { supState = (suppliers.find(s => s.id === $("pu_sup").value) || {}).state || ""; paint(); }
+  const fromPO = rows => { lines.length = 0; (rows || []).filter(i => i.qty > i.received_qty).forEach(i => lines.push({ product_id: i.product_id, name: i.products.name, qty: i.qty - i.received_qty,
+    rate: Number(i.cost) || 0, disc: 0, gst: Number(i.products.gst_rate) || 0, sell: Number(i.products.price) || 0, sell0: Number(i.products.price) || 0 })); drawLines(); };
   async function openPurchase(po) {
-    $("formPurchase").reset(); $("pu_date").value = ymd(new Date()); puEd.set([]);
+    $("formPurchase").reset(); $("pu_date").value = ymd(new Date()); lines.length = 0;
     if (!suppliers.some(s => s.active)) return RP.toast("Add a supplier first", true);
+    await RP.settingsReady; shopState = (RP.cfg && RP.cfg.SHOP_STATE) || "";
     if (po) {
-      const { data } = await db.from("po_items").select("*, products(name)").eq("po_id", po.id);
+      const { data } = await db.from("po_items").select("*, products(name,gst_rate,price)").eq("po_id", po.id);
       $("pu_sup").value = po.supplier_id; $("pu_out").value = po.outlet_id;
-      await fillPOs(po.supplier_id); $("pu_po").value = po.id;
-      puEd.set((data || []).filter(i => i.qty > i.received_qty).map(i => ({ product_id: i.product_id, name: i.products.name, qty: i.qty - i.received_qty, cost: Number(i.cost) })));
-    } else await fillPOs($("pu_sup").value);
-    $("dlgPurchase").showModal();
+      await fillPOs(po.supplier_id); $("pu_po").value = po.id; fromPO(data);
+    } else { await fillPOs($("pu_sup").value); drawLines(); }
+    await setSupplier(); $("dlgPurchase").showModal();
   }
   async function fillPOs(sup) {
     const { data } = await db.from("purchase_orders").select("id,po_no,status").eq("supplier_id", sup).in("status", ["draft", "sent", "partial"]).order("created_at", { ascending: false });
     $("pu_po").innerHTML = `<option value="">— none —</option>` + (data || []).map(x => `<option value="${x.id}">${esc(x.po_no)} (${x.status})</option>`).join("");
   }
-  $("pu_sup").onchange = () => fillPOs($("pu_sup").value);
+  $("pu_sup").onchange = async () => { await fillPOs($("pu_sup").value); setSupplier(); };
   $("pu_po").onchange = async e => {
     if (!e.target.value) return;
-    const { data } = await db.from("po_items").select("*, products(name)").eq("po_id", e.target.value);
-    puEd.set((data || []).filter(i => i.qty > i.received_qty).map(i => ({ product_id: i.product_id, name: i.products.name, qty: i.qty - i.received_qty, cost: Number(i.cost) })));
+    const { data } = await db.from("po_items").select("*, products(name,gst_rate,price)").eq("po_id", e.target.value); fromPO(data);
   };
   $("newPur").onclick = () => openPurchase(null);
   $("puCancel").onclick = () => $("dlgPurchase").close();
   $("formPurchase").onsubmit = async e => {
     e.preventDefault();
-    const items = puEd.items.filter(i => i.qty > 0);
+    const items = lines.filter(i => i.qty > 0);
     if (!items.length) return RP.toast("Add at least one item", true);
+    if (items.some(i => !(i.rate >= 0) || i.disc < 0 || i.disc > 100 || i.gst < 0 || i.gst > 100)) return RP.toast("Check the rate, discount and GST of each item", true);
+    const t = calc(); if (!(t.total > 0) && !confirm("The bill total is zero. Save anyway?")) return;
     $("puSave").disabled = true;
     const { error } = await db.rpc("create_purchase", { p_supplier: $("pu_sup").value, p_outlet: $("pu_out").value, p_invoice_no: $("pu_inv").value,
       p_invoice_date: $("pu_date").value, p_paid: Number($("pu_paid").value) || 0, p_po: $("pu_po").value || null,
-      p_items: items.map(i => ({ product_id: i.product_id, qty: Math.floor(i.qty), cost: i.cost })) });
+      p_items: items.map(i => { const o = { product_id: i.product_id, qty: Math.floor(i.qty), rate: i.rate, discount_pct: i.disc, gst_rate: i.gst }; if (Number(i.sell) !== Number(i.sell0)) o.sell_price = i.sell; return o; }),
+      p_other_charges: t.other, p_tax_inclusive: $("pu_incl").value === "1", p_interstate: $("pu_supply").value === "auto" ? null : $("pu_supply").value === "inter", p_notes: $("pu_notes").value.trim() || null });
     $("puSave").disabled = false;
     if (error) return RP.toast(error.message.includes("purchases_inv_uq") ? "This supplier invoice number is already entered" : error.message, true);
-    $("dlgPurchase").close(); RP.toast("Purchase saved, stock updated"); loadPur(true);
+    $("dlgPurchase").close(); RP.toast("Purchase saved, stock and cost updated"); loadPur(true);
   };
   $("purRows").onclick = async e => {
     const v = e.target.closest("[data-v]"), pay = e.target.closest("[data-pay]"), x = e.target.closest("[data-x]");
     if (v) {
       const { data, error } = await db.from("purchase_items").select("*").eq("purchase_id", v.dataset.v); if (error) return RP.toast(error.message, true);
       const p = pur.find(r => r.id === v.dataset.v);
-      $("pvBody").innerHTML = `<h2>${esc(p.entry_no)}</h2><p class="muted">${esc(p.suppliers ? p.suppliers.name : "")} · Invoice ${esc(p.invoice_no || "—")} · ${esc(p.invoice_date || "")}</p>
-        <div class="table-wrap"><table><thead><tr><th>Item</th><th class="right">Qty</th><th class="right">Cost</th><th class="right">Amount</th></tr></thead><tbody>
-        ${data.map(i => `<tr><td>${esc(i.name)}</td><td class="right">${i.qty}</td><td class="right">${inr(i.cost)}</td><td class="right">${inr(i.line_total)}</td></tr>`).join("")}</tbody></table></div>
-        <p class="right"><b>Total ${inr(p.total)}</b> · Paid ${inr(p.paid_amount)}${p.status === "cancelled" ? ` · <span style="color:var(--bad)">Cancelled: ${esc(p.cancel_reason || "")}</span>` : ""}</p>`;
+      const inter = p.interstate, gstT = Number(p.cgst) + Number(p.sgst) + Number(p.igst);
+      $("pvBody").innerHTML = `<h2>${esc(p.entry_no)}</h2><p class="muted">${esc(p.suppliers ? p.suppliers.name : "")} · Invoice ${esc(p.invoice_no || "—")} · ${esc(p.invoice_date || "")}${p.tax_inclusive ? " · rates included GST" : ""}</p>
+        <div class="table-wrap"><table><thead><tr><th>Item</th><th class="right">Qty</th><th class="right">Rate</th><th class="right">Disc</th><th class="right">GST %</th><th class="right">Taxable</th><th class="right">GST</th><th class="right">Amount</th><th class="right">Cost/unit</th></tr></thead><tbody>
+        ${data.map(i => `<tr><td>${esc(i.name)}</td><td class="right">${i.qty}</td><td class="right">${inr(i.rate ?? i.cost)}</td><td class="right">${Number(i.discount_pct || 0)}%</td><td class="right">${Number(i.gst_rate)}%</td><td class="right">${inr(i.taxable ?? i.line_total)}</td><td class="right">${inr(i.gst_amount || 0)}</td><td class="right">${inr(i.line_total)}</td><td class="right">${inr(i.cost)}</td></tr>`).join("")}</tbody></table></div>
+        <div class="totbox" style="margin-top:12px"><div><span>Taxable value</span><span>${inr(p.taxable)}</span></div>${inter ? `<div><span>IGST</span><span>${inr(p.igst)}</span></div>` : `<div><span>CGST</span><span>${inr(p.cgst)}</span></div><div><span>SGST</span><span>${inr(p.sgst)}</span></div>`}
+        ${Number(p.other_charges) ? `<div><span>Freight / other</span><span>${inr(p.other_charges)}</span></div>` : ""}${Number(p.round_off) ? `<div><span>Round-off</span><span>${inr(p.round_off)}</span></div>` : ""}
+        <div class="g"><span>Bill total</span><span>${inr(p.total)}</span></div><div><span>Paid</span><span>${inr(p.paid_amount)}</span></div><div><span>Due</span><span>${inr(p.total - p.paid_amount)}</span></div></div>
+        ${p.notes ? `<p class="muted">Notes: ${esc(p.notes)}</p>` : ""}${p.status === "cancelled" ? `<p style="color:var(--bad)">Cancelled: ${esc(p.cancel_reason || "")}</p>` : ""}`;
       $("dlgPV").showModal();
     }
     if (pay) {
@@ -243,14 +323,14 @@ RP.mountAdmin("purchases", "Purchases", async el => {
       <td class="right"><button class="btn ghost" data-es="${s.id}" style="min-height:34px">Edit</button></td></tr>`).join("") || `<tr><td colspan="6" class="muted">No suppliers yet.</td></tr>`;
   }
   const openSup = s => { editSup = s || null; $("supTitle").textContent = s ? "Edit supplier" : "Add supplier";
-    $("su_name").value = s?.name || ""; $("su_phone").value = s?.phone || ""; $("su_gstin").value = s?.gstin || ""; $("su_addr").value = s?.address || ""; $("su_active").checked = s ? s.active : true; $("dlgSup").showModal(); };
+    $("su_name").value = s?.name || ""; $("su_phone").value = s?.phone || ""; $("su_gstin").value = s?.gstin || ""; $("su_addr").value = s?.address || ""; $("su_state").value = s?.state || ""; $("su_active").checked = s ? s.active : true; $("dlgSup").showModal(); };
   $("newSup").onclick = () => openSup(null); $("suCancel").onclick = () => $("dlgSup").close();
   $("supRows").onclick = e => { const b = e.target.closest("[data-es]"); if (b) openSup(suppliers.find(s => s.id === b.dataset.es)); };
   $("formSup").onsubmit = async e => {
     e.preventDefault();
     const g = $("su_gstin").value.trim().toUpperCase();
     if (g && !/^[0-9]{2}[A-Z0-9]{13}$/.test(g)) return RP.toast("Enter a valid 15-character GSTIN or leave it blank", true);
-    const rec = { name: $("su_name").value.trim(), phone: $("su_phone").value.trim() || null, gstin: g || null, address: $("su_addr").value.trim() || null, active: $("su_active").checked };
+    const rec = { name: $("su_name").value.trim(), phone: $("su_phone").value.trim() || null, gstin: g || null, address: $("su_addr").value.trim() || null, state: $("su_state").value.trim() || null, active: $("su_active").checked };
     const { error } = editSup ? await db.from("suppliers").update(rec).eq("id", editSup.id) : await db.from("suppliers").insert(rec);
     if (error) return RP.toast(error.message, true);
     $("dlgSup").close(); RP.toast("Saved"); loadSup();
