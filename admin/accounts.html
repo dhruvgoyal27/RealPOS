@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Accounts · RealPOS</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../css/styles.css">
+<style>
+  .tabs2{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
+  .tabs2 button{border:1px solid var(--line);background:var(--surface);color:var(--text);border-radius:6px;padding:7px 14px;font:inherit;font-weight:600;cursor:pointer}
+  .tabs2 button.on{background:var(--nav);color:#fff;border-color:var(--nav)}
+  .ctl{display:grid;gap:8px;grid-template-columns:1fr 1fr;margin-bottom:12px}
+  @media(min-width:900px){.ctl{grid-template-columns:170px 170px 220px 1fr;align-items:end}}
+  .kpis{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin-bottom:14px}
+  .kpi small{display:block;color:var(--muted)}
+  .pos{color:var(--ok)}.neg{color:var(--bad)}
+  .note{font-size:.82rem;color:var(--muted);margin:8px 0 0}
+  h3.sec{margin:18px 0 8px}
+  .fgrid{display:grid;gap:12px;grid-template-columns:1fr 1fr}.fgrid .full{grid-column:1/-1}
+  dialog{width:min(480px,94vw)}
+  .age{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));margin-bottom:14px}
+  @media print{.ctl,.tabs2,.noprint{display:none!important}}
+</style>
+</head>
+<body class="erp">
+<div id="root"></div>
+
+<dialog id="dlgPay">
+  <form id="formPay" class="stack" method="dialog">
+    <h2>Receive payment</h2>
+    <p class="muted" id="payInfo"></p>
+    <div class="fgrid"><div><label for="pay_amt">Amount received</label><input id="pay_amt" type="number" min="0.01" step="0.01" required></div>
+      <div><label for="pay_mode">Received by</label><select id="pay_mode"><option value="cash">Cash</option><option value="upi">UPI</option><option value="card">Card</option><option value="bank">Bank transfer</option></select></div>
+      <div class="full"><label for="pay_note">Note (optional)</label><input id="pay_note" maxlength="120"></div></div>
+    <div class="row between"><button type="button" class="btn ghost" id="payNo">Close</button><button class="btn" id="paySave" type="submit">Save payment</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlgExp">
+  <form id="formExp" class="stack" method="dialog">
+    <h2>Add expense</h2>
+    <div class="fgrid"><div><label for="ex_date">Date</label><input id="ex_date" type="date" required></div>
+      <div><label for="ex_amt">Amount</label><input id="ex_amt" type="number" min="0.01" step="0.01" required></div>
+      <div><label for="ex_cat">Category</label><input id="ex_cat" list="exCats" maxlength="40" required placeholder="e.g. Rent"><datalist id="exCats"><option>Rent</option><option>Salary</option><option>Electricity</option><option>Transport</option><option>Packaging</option><option>Marketing</option><option>Repairs</option><option>Other</option></datalist></div>
+      <div><label for="ex_out">Outlet</label><select id="ex_out"></select></div>
+      <div class="full"><label for="ex_note">Note (optional)</label><input id="ex_note" maxlength="150"></div></div>
+    <div class="row between"><button type="button" class="btn ghost" id="exNo">Close</button><button class="btn" id="exSave" type="submit">Save expense</button></div>
+  </form>
+</dialog>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.52.0"></script>
+<script src="../js/config.js"></script>
+<script src="../js/app.js"></script>
+<script src="../js/shell.js"></script>
+<script>
+RP.mountAdmin("accounts", "Accounts", async el => {
+  const db = RP.db, esc = RP.esc, inr = RP.inr, $ = id => document.getElementById(id);
+  const ymd = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  const today = new Date(), first = new Date(today.getFullYear(), today.getMonth(), 1);
+  const n = v => Number(v) || 0;
+  const outlets = (await db.from("outlets").select("*").eq("active", true).order("created_at")).data || [];
+  let tab = "recv", last = null, payFor = null;
+
+  el.innerHTML = `<div class="tabs2"><button data-t="recv" class="on">Customer dues</button><button data-t="exp">Expenses</button><button data-t="pnl">Profit and loss</button></div>
+    <div class="ctl" id="ctl"><div><label for="from">From</label><input id="from" type="date" value="${ymd(first)}"></div><div><label for="to">To</label><input id="to" type="date" value="${ymd(today)}"></div>
+      <div><label for="out">Outlet</label><select id="out"><option value="">All outlets</option>${outlets.map(o => `<option value="${o.id}">${esc(o.name)}</option>`).join("")}</select></div>
+      <div class="row noprint" style="justify-content:flex-end"><button class="btn ghost" id="csv" type="button">Export CSV</button><button class="btn ghost" id="print" type="button">Print / PDF</button><button class="btn hidden" id="addExp" type="button">+ Expense</button></div></div>
+    <div id="body"><p class="muted">Loading…</p></div>`;
+  $("ex_out").innerHTML = `<option value="">Whole shop</option>` + outlets.map(o => `<option value="${o.id}">${esc(o.name)}</option>`).join("");
+
+  const kpi = (l, v, s) => `<div class="card kpi"><span class="muted">${l}</span><b>${v}</b>${s ? `<small>${s}</small>` : ""}</div>`;
+  const table = (head, rows, empty) => `<div class="table-wrap"><table><thead><tr>${head.map(h => `<th class="${h[1] || ""}">${h[0]}</th>`).join("")}</tr></thead><tbody>${rows.join("") || `<tr><td colspan="${head.length}" class="muted">${empty || "Nothing to show."}</td></tr>`}</tbody></table></div>`;
+
+  // ---------- customer dues (credit sales) ----------
+  async function recv() {
+    const { data: r, error } = await db.rpc("report_receivables", { p_outlet: $("out").value || null });
+    if (error) return ($("body").innerHTML = `<div class="card">Could not load: ${esc(error.message)}<br><span class="muted">Run the latest schema.sql in Supabase.</span></div>`);
+    last = { name: "customer-dues", r };
+    const a = r.ageing || {};
+    $("body").innerHTML = `<div class="kpis">${kpi("Total to collect", inr(r.total_due), `${r.bills} credit bills`)}${kpi("Overdue", `<span class="${n(r.overdue) > 0 ? "neg" : ""}">${inr(r.overdue)}</span>`)}</div>
+      <div class="age">${kpi("Not due yet", inr(a.not_due))}${kpi("1 to 30 days late", inr(a.d1_30))}${kpi("31 to 60 days late", inr(a.d31_60))}${kpi("Over 60 days late", `<span class="${n(a.d60_plus) > 0 ? "neg" : ""}">${inr(a.d60_plus)}</span>`)}</div>
+      <h3 class="sec">Bills to collect</h3>
+      ${table([["Bill"], ["Customer"], ["Bill date"], ["Due date"], ["Bill total", "right"], ["Received", "right"], ["Balance", "right"], ["Late"], [""]],
+        (r.items || []).map(i => `<tr><td><b>${esc(i.bill_no)}</b></td><td>${esc(i.customer)}${i.phone ? `<div class="muted" style="font-size:.78rem">${esc(i.phone)}</div>` : ""}</td>
+          <td>${new Date(i.date).toLocaleDateString("en-IN", { dateStyle: "medium" })}</td><td>${esc(i.due_date)}</td><td class="right">${inr(i.payable)}</td><td class="right">${inr(i.paid)}</td><td class="right"><b>${inr(i.due)}</b></td>
+          <td>${i.overdue_days > 0 ? `<span class="badge bad">${i.overdue_days} days</span>` : '<span class="badge ok">On time</span>'}</td>
+          <td class="right noprint"><button class="btn" style="min-height:32px" data-pay="${i.id}">Receive</button></td></tr>`), "No pending dues. Credit sales made at the POS appear here.")}
+      <h3 class="sec">By customer</h3>
+      ${table([["Customer"], ["Phone"], ["Bills", "right"], ["Balance", "right"], ["Overdue", "right"], [""]],
+        (r.by_customer || []).map(c => `<tr><td><b>${esc(c.k)}</b></td><td>${esc(c.phone || "")}</td><td class="right">${c.bills}</td><td class="right">${inr(c.due)}</td><td class="right">${n(c.overdue) > 0 ? `<span class="neg">${inr(c.overdue)}</span>` : "—"}</td>
+          <td class="right noprint">${c.phone ? `<a class="btn ghost" style="min-height:32px" target="_blank" rel="noopener" href="https://wa.me/${esc(String(c.phone).replace(/\D/g, "").replace(/^(\d{10})$/, "91$1"))}?text=${encodeURIComponent("Hello " + c.k + ", a gentle reminder: ₹" + n(c.due).toFixed(2) + " is pending at " + (RP.cfg.SHOP_NAME || "our shop") + ". Thank you!")}">Remind on WhatsApp</a>` : ""}</td></tr>`))}`;
+  }
+  $("body").onclick = e => {
+    const b = e.target.closest("[data-pay]"); if (b && last && last.name === "customer-dues") { payFor = (last.r.items || []).find(i => i.id === b.dataset.pay); if (!payFor) return;
+      $("payInfo").textContent = `${payFor.bill_no} · ${payFor.customer} · balance ${inr(payFor.due)}`; $("pay_amt").value = n(payFor.due).toFixed(2); $("pay_amt").max = n(payFor.due).toFixed(2); $("pay_note").value = ""; $("dlgPay").showModal(); return; }
+    const d = e.target.closest("[data-del]"); if (d && confirm("Delete this expense?")) db.from("expenses").delete().eq("id", d.dataset.del).then(({ error }) => { if (error) return RP.toast(error.message, true); RP.toast("Expense deleted"); run(); });
+  };
+  $("payNo").onclick = () => $("dlgPay").close();
+  $("formPay").onsubmit = async e => {
+    e.preventDefault(); if (!payFor) return; $("paySave").disabled = true;
+    const { error } = await db.rpc("record_order_payment", { p_order: payFor.id, p_amount: Number($("pay_amt").value), p_mode: $("pay_mode").value, p_note: $("pay_note").value.trim() || null });
+    $("paySave").disabled = false; if (error) return RP.toast(error.message, true);
+    $("dlgPay").close(); RP.toast("Payment recorded"); run();
+  };
+
+  // ---------- expenses ----------
+  async function exp() {
+    let q = db.from("expenses").select("*, outlets(name)").gte("spent_on", $("from").value).lte("spent_on", $("to").value).order("spent_on", { ascending: false }).limit(1000);
+    if ($("out").value) q = q.eq("outlet_id", $("out").value);
+    const { data, error } = await q;
+    if (error) return ($("body").innerHTML = `<div class="card">Could not load: ${esc(error.message)}<br><span class="muted">Run the latest schema.sql in Supabase.</span></div>`);
+    const rows = data || []; last = { name: "expenses", rows };
+    const by = {}; rows.forEach(x => (by[x.category] = (by[x.category] || 0) + n(x.amount)));
+    const total = rows.reduce((a, x) => a + n(x.amount), 0);
+    $("body").innerHTML = `<div class="kpis">${kpi("Total expenses", inr(total), `${rows.length} entries`)}${Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => kpi(esc(k), inr(v))).join("")}</div>
+      ${table([["Date"], ["Category"], ["Note"], ["Outlet"], ["Amount", "right"], [""]], rows.map(x => `<tr><td>${esc(x.spent_on)}</td><td><b>${esc(x.category)}</b></td><td class="muted">${esc(x.note || "")}</td><td>${esc(x.outlets ? x.outlets.name : "Whole shop")}</td><td class="right">${inr(x.amount)}</td>
+        <td class="right noprint"><button class="btn ghost" style="min-height:30px;color:var(--bad)" data-del="${x.id}">Delete</button></td></tr>`), "No expenses in this period. Add rent, salaries, electricity and so on to see your true profit.")}`;
+  }
+  $("addExp").onclick = () => { $("formExp").reset(); $("ex_date").value = ymd(new Date()); $("dlgExp").showModal(); };
+  $("exNo").onclick = () => $("dlgExp").close();
+  $("formExp").onsubmit = async e => {
+    e.preventDefault(); const cat = $("ex_cat").value.trim(); if (!cat) return RP.toast("Enter a category", true);
+    $("exSave").disabled = true;
+    const { error } = await db.from("expenses").insert({ spent_on: $("ex_date").value, category: cat, amount: Number($("ex_amt").value), note: $("ex_note").value.trim() || null, outlet_id: $("ex_out").value || null });
+    $("exSave").disabled = false; if (error) return RP.toast(error.message, true);
+    $("dlgExp").close(); RP.toast("Expense saved"); tab = "exp"; run();
+  };
+
+  // ---------- profit and loss ----------
+  async function pnl() {
+    const { data: r, error } = await db.rpc("report_pnl", { p_from: $("from").value, p_to: $("to").value, p_outlet: $("out").value || null });
+    if (error) return ($("body").innerHTML = `<div class="card">Could not load: ${esc(error.message)}<br><span class="muted">Run the latest schema.sql in Supabase.</span></div>`);
+    last = { name: "profit-and-loss", r };
+    const np = n(r.net_profit);
+    $("body").innerHTML = `<div class="kpis">${kpi("Sales (excl. GST)", inr(r.sales))}${kpi("Cost of goods sold", inr(r.cogs))}${kpi("Gross profit", inr(r.gross_profit), `Margin ${n(r.margin_pct).toFixed(1)}%`)}
+      ${kpi("Expenses", inr(r.expenses))}${kpi("Net profit", `<span class="${np < 0 ? "neg" : "pos"}">${inr(np)}</span>`, `Net margin ${n(r.net_margin_pct).toFixed(1)}%`)}</div>
+      <h3 class="sec">Expenses by category</h3>${table([["Category"], ["Amount", "right"]], (r.by_category || []).map(c => `<tr><td><b>${esc(c.k)}</b></td><td class="right">${inr(c.amount)}</td></tr>`), "No expenses entered for this period.")}
+      <p class="note">Net profit = sales without GST, minus the cost of what was sold, minus expenses. Cost uses the weighted-average landed cost from your purchase entries. Enter every purchase bill and expense for a true figure.</p>`;
+  }
+
+  const run = () => {
+    const dated = tab !== "recv";
+    $("from").parentElement.style.display = $("to").parentElement.style.display = dated ? "" : "none";
+    $("addExp").classList.toggle("hidden", tab !== "exp");
+    $("body").innerHTML = `<p class="muted">Loading…</p>`;
+    return tab === "recv" ? recv() : tab === "exp" ? exp() : pnl();
+  };
+  el.querySelector(".tabs2").onclick = e => { const b = e.target.closest("[data-t]"); if (!b) return; tab = b.dataset.t; el.querySelectorAll(".tabs2 button").forEach(x => x.classList.toggle("on", x === b)); run(); };
+  ["from", "to", "out"].forEach(i => ($(i).onchange = run));
+  $("print").onclick = () => window.print();
+  $("csv").onclick = () => {
+    if (!last) return; const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`; const lines = [];
+    if (last.name === "customer-dues") { lines.push(["Bill", "Customer", "Phone", "Bill date", "Due date", "Bill total", "Received", "Balance", "Days late"]); (last.r.items || []).forEach(i => lines.push([i.bill_no, i.customer, i.phone, String(i.date).slice(0, 10), i.due_date, n(i.payable).toFixed(2), n(i.paid).toFixed(2), n(i.due).toFixed(2), i.overdue_days])); }
+    if (last.name === "expenses") { lines.push(["Date", "Category", "Note", "Outlet", "Amount"]); last.rows.forEach(x => lines.push([x.spent_on, x.category, x.note, x.outlets ? x.outlets.name : "Whole shop", n(x.amount).toFixed(2)])); }
+    if (last.name === "profit-and-loss") { const r = last.r; lines.push(["Sales ex GST", "COGS", "Gross profit", "Expenses", "Net profit"]); lines.push([n(r.sales).toFixed(2), n(r.cogs).toFixed(2), n(r.gross_profit).toFixed(2), n(r.expenses).toFixed(2), n(r.net_profit).toFixed(2)]); }
+    const blob = new Blob(["﻿" + lines.map(l => l.map(q).join(",")).join("\n")], { type: "text/csv" }), a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = `realpos-${last.name}-${ymd(new Date())}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  };
+  await run();
+});
+</script>
+</body>
+</html>
