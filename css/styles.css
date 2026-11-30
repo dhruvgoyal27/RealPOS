@@ -1,7 +1,7 @@
 /* RealPOS shared base + ERP theme (body.erp). Storefront rules live in css/store.css */
 :root{
   --bg:#f4f5f7; --surface:#fff; --text:#14181f; --muted:#667085; --line:#e4e7ec;
-  --brand:#0f6b52;
+  --brand:#0c831f;
   --brand-d:color-mix(in srgb,var(--brand) 82%,#000);
   --brand-l:color-mix(in srgb,var(--brand) 10%,var(--surface));
   --ok:#067647; --warn:#b54708; --bad:#d92d20; --sale:#d92d20;
@@ -197,3 +197,7 @@ body.erp{
 .auth .mobile-logo{margin-bottom:26px;font-size:1.4rem}
 .auth-home{display:inline-block;margin-top:22px;font-size:.88rem;color:var(--muted)}
 @media(min-width:900px){.auth{grid-template-columns:minmax(420px,5fr) 6fr}.auth .side{display:flex;order:2}.auth .mobile-logo{display:none}}
+
+/* KPI cards: label above value everywhere (dashboard, reports, accounts) */
+.erp .kpi>span,.erp .kpi>b{display:block}
+.erp .kpi small{display:block}
