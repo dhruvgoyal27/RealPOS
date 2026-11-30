@@ -38,6 +38,8 @@ RP.mountAdmin("settings", "Settings", async el => {
       ["announcement", "Announcement bar", "text", "full", "Shown at the top of the shop. Leave blank to hide."],
       ["hero_title", "Homepage heading", "text"], ["hero_subtitle", "Homepage sub-heading", "text"],
       ["footer_text", "Footer text", "text"],
+      ["banner_interval", "Banner slide time (seconds)", "number", "", "How long each banner stays before sliding. 4 to 6 seconds is usual."],
+      ["delivery_eta", "Delivery time shown to customers", "text", "", "e.g. 30 mins, or Same day. Leave blank to hide."],
       ["whatsapp", "WhatsApp number", "phone", "", "With country code, e.g. 919876543210. Shows a chat button on the shop."] ] },
     { t: "Delivery and orders", f: [
       ["delivery_charge", "Delivery charge (₹)", "number"],
