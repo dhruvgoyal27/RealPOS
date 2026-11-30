@@ -27,6 +27,7 @@
       <div class="full"><label>Title</label><input id="b_title" maxlength="80"></div>
       <div class="full"><label>Sub-title</label><input id="b_sub" maxlength="120"></div>
       <div class="full"><label>Link (optional: https://… or a page such as page.html?slug=refund)</label><input id="b_link" maxlength="200"></div>
+      <div><label>Where to show</label><select id="b_pos"><option value="top">Top of home page</option><option value="bottom">Bottom of home page (above footer)</option></select></div>
       <div><label>Order (lower shows first)</label><input id="b_sort" type="number" step="1" value="0"></div>
       <div><label class="row" style="margin-top:26px"><input type="checkbox" id="b_active" style="width:auto;min-height:0" checked> Show on shop</label></div>
     </div>
@@ -59,8 +60,8 @@ RP.mountAdmin("content", "Content", async el => {
   const okLink = u => !u || /^(https:\/\/|[a-z0-9\-_\/]+\.html(\?[^\s"'<>]*)?$|#)/i.test(u);
 
   el.innerHTML = `<div class="tabs2"><button data-t="b" class="on">Banners</button><button data-t="p">Pages</button></div>
-    <section id="t_b"><div class="row between" style="margin-bottom:12px"><span class="muted">Shown at the top of the shop. With no active banner, the heading from Settings is shown instead.</span><button class="btn" id="addB" type="button">+ Banner</button></div>
-      <div class="table-wrap"><table><thead><tr><th>Image</th><th>Title</th><th>Order</th><th>Status</th><th></th></tr></thead><tbody id="bRows"></tbody></table></div></section>
+    <section id="t_b"><div class="row between" style="margin-bottom:12px"><span class="muted">Banners slide automatically on the shop home page. Choose top or above the footer. Slide time is in Settings.</span><button class="btn" id="addB" type="button">+ Banner</button></div>
+      <div class="table-wrap"><table><thead><tr><th>Image</th><th>Title</th><th>Position</th><th>Order</th><th>Status</th><th></th></tr></thead><tbody id="bRows"></tbody></table></div></section>
     <section id="t_p" class="hidden"><div class="row between" style="margin-bottom:12px"><span class="muted">Policy and info pages linked in the shop footer (privacy, terms, returns, shipping…). Edit the placeholder text before going live.</span><button class="btn" id="addP" type="button">+ Page</button></div>
       <div class="table-wrap"><table><thead><tr><th>Page</th><th>Address</th><th>Status</th><th></th></tr></thead><tbody id="pRows"></tbody></table></div></section>`;
   el.querySelector(".tabs2").onclick = e => { const b = e.target.closest("[data-t]"); if (!b) return;
@@ -72,14 +73,14 @@ RP.mountAdmin("content", "Content", async el => {
     const { data, error } = await db.from("banners").select("*").order("sort").order("created_at");
     if (error) return RP.toast(error.message, true);
     banners = data || [];
-    $("bRows").innerHTML = banners.map(b => `<tr><td><img class="bthumb" src="${esc(b.image_url)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'"></td><td><b>${esc(b.title || "—")}</b><div class="muted" style="font-size:.8rem">${esc(b.subtitle || "")}</div></td><td>${b.sort}</td>
+    $("bRows").innerHTML = banners.map(b => `<tr><td><img class="bthumb" src="${esc(b.image_url)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'"></td><td><b>${esc(b.title || "—")}</b><div class="muted" style="font-size:.8rem">${esc(b.subtitle || "")}</div></td><td>${b.position === "bottom" ? "Above footer" : "Top"}</td><td>${b.sort}</td>
       <td>${b.active ? '<span class="badge ok">Shown</span>' : '<span class="badge bad">Hidden</span>'}</td>
       <td class="right"><button class="btn ghost" data-eb="${b.id}" style="min-height:34px">Edit</button> <button class="btn ghost" data-db="${b.id}" style="min-height:34px;color:var(--bad)">Delete</button></td></tr>`).join("")
-      || `<tr><td colspan="5" class="muted">No banners yet.</td></tr>`;
+      || `<tr><td colspan="6" class="muted">No banners yet.</td></tr>`;
   }
   const openB = b => { editB = b || null; $("bTitle").textContent = b ? "Edit banner" : "Add banner";
     $("b_img").value = b?.image_url || ""; $("b_title").value = b?.title || ""; $("b_sub").value = b?.subtitle || ""; $("b_link").value = b?.link || "";
-    $("b_sort").value = b ? b.sort : banners.length; $("b_active").checked = b ? b.active : true; $("dlgB").showModal(); };
+    $("b_pos").value = b?.position || "top"; $("b_sort").value = b ? b.sort : banners.length; $("b_active").checked = b ? b.active : true; $("dlgB").showModal(); };
   $("addB").onclick = () => openB(null); $("bNo").onclick = () => $("dlgB").close();
   $("bRows").onclick = async e => {
     const eb = e.target.closest("[data-eb]"), d = e.target.closest("[data-db]");
@@ -91,7 +92,7 @@ RP.mountAdmin("content", "Content", async el => {
     if (!/^https:\/\//i.test($("b_img").value.trim())) return RP.toast("Image URL must start with https://", true);
     if (!okLink($("b_link").value.trim())) return RP.toast("Link must start with https:// or be a page like page.html?slug=refund", true);
     const rec = { image_url: $("b_img").value.trim(), title: $("b_title").value.trim() || null, subtitle: $("b_sub").value.trim() || null, link: $("b_link").value.trim() || null,
-      sort: parseInt($("b_sort").value, 10) || 0, active: $("b_active").checked };
+      position: $("b_pos").value, sort: parseInt($("b_sort").value, 10) || 0, active: $("b_active").checked };
     const { error } = editB ? await db.from("banners").update(rec).eq("id", editB.id) : await db.from("banners").insert(rec);
     if (error) return RP.toast(error.message, true);
     $("dlgB").close(); RP.toast("Saved"); loadB();
