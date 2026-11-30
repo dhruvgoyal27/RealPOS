@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Coupons · RealPOS</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../css/styles.css">
+<style>
+  dialog{width:min(720px,96vw);max-height:92vh;overflow:auto}
+  .fgrid{display:grid;gap:12px;grid-template-columns:1fr 1fr}.fgrid .full{grid-column:1/-1}
+  @media(max-width:600px){.fgrid{grid-template-columns:1fr}}
+  .help{color:var(--muted);font-size:.78rem;margin-top:3px}
+  .chk{display:flex;align-items:center;gap:8px;margin:0;font-weight:500}.chk input{width:auto;min-height:0}
+  .catbox{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:6px;max-height:160px;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:8px}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+  .chipx{display:inline-flex;align-items:center;gap:6px;background:var(--brand-l);color:var(--brand-d);border-radius:5px;padding:3px 4px 3px 9px;font-size:.82rem;font-weight:600}
+  .chipx button{border:0;background:none;cursor:pointer;color:inherit;font-size:1rem;line-height:1}
+  .pres button{width:100%;text-align:left;border:1px solid var(--line);background:var(--surface);color:var(--text);border-radius:6px;padding:7px 10px;font:inherit;cursor:pointer;margin-top:4px}
+  .code{font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:700;letter-spacing:.03em}
+  .preview{background:var(--brand-l);border-radius:8px;padding:10px 12px;font-size:.88rem}
+</style>
+</head>
+<body class="erp">
+<div id="root"></div>
+
+<dialog id="dlg">
+  <form id="form" class="stack" method="dialog">
+    <h2 id="dTitle">New coupon</h2>
+    <div class="fgrid">
+      <div><label for="c_code">Coupon code</label><input id="c_code" required maxlength="30" style="text-transform:uppercase" placeholder="e.g. WELCOME50" pattern="[A-Za-z0-9_\-]{3,30}"><div class="help">3 to 30 letters or numbers. Customers type this.</div></div>
+      <div><label for="c_desc">Short description</label><input id="c_desc" maxlength="100" placeholder="e.g. Flat ₹50 off on your first order"><div class="help">Shown to customers next to the code.</div></div>
+
+      <div><label for="c_kind">Type</label><select id="c_kind"><option value="percent">Percentage off</option><option value="amount">Fixed amount off</option><option value="free_delivery">Free delivery</option></select></div>
+      <div id="valBox"><label for="c_value" id="valLbl">Percentage (%)</label><input id="c_value" type="number" min="0" step="0.01"></div>
+      <div id="maxBox"><label for="c_max">Maximum discount (₹)</label><input id="c_max" type="number" min="0" step="0.01" placeholder="No limit"><div class="help">Caps a percentage coupon. Leave blank for no cap.</div></div>
+      <div><label for="c_min">Minimum order value (₹)</label><input id="c_min" type="number" min="0" step="0.01" value="0"></div>
+
+      <div class="full"><label for="c_applies">Applies to</label>
+        <select id="c_applies"><option value="all">Everything in the cart</option><option value="categories">Only chosen categories</option><option value="products">Only chosen products</option></select>
+        <div class="help" id="appHelp">Percentage and amount are worked out only on the matching items.</div></div>
+      <div class="full hidden" id="catWrap"><label>Categories</label><div class="catbox" id="catBox"></div></div>
+      <div class="full hidden" id="prodWrap"><label for="c_pq">Products</label><input id="c_pq" type="search" placeholder="Search a product to add"><div class="pres" id="pRes"></div><div class="chips" id="pChips"></div></div>
+
+      <div><label for="c_from">Starts (optional)</label><input id="c_from" type="datetime-local"></div>
+      <div><label for="c_to">Ends (optional)</label><input id="c_to" type="datetime-local"></div>
+      <div><label for="c_limit">Total uses allowed</label><input id="c_limit" type="number" min="1" step="1" placeholder="Unlimited"><div class="help">Across all customers.</div></div>
+      <div><label for="c_per">Uses per customer</label><input id="c_per" type="number" min="1" step="1" value="1" placeholder="Unlimited"></div>
+      <div class="full" style="display:flex;gap:18px;flex-wrap:wrap">
+        <label class="chk"><input type="checkbox" id="c_first"> First order only</label>
+        <label class="chk"><input type="checkbox" id="c_public"> Show to customers in the cart</label>
+        <label class="chk"><input type="checkbox" id="c_active" checked> Active</label>
+      </div>
+    </div>
+    <div class="preview" id="summary"></div>
+    <div class="row between"><button type="button" class="btn ghost" id="cNo">Cancel</button><button class="btn" id="cSave" type="submit">Save coupon</button></div>
+  </form>
+</dialog>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.52.0"></script>
+<script src="../js/config.js"></script>
+<script src="../js/app.js"></script>
+<script src="../js/shell.js"></script>
+<script>
+RP.mountAdmin("coupons", "Coupons", async el => {
+  const db = RP.db, esc = RP.esc, inr = RP.inr, $ = id => document.getElementById(id);
+  let list = [], cats = [], used = {}, edit = null, pickCats = new Set(), pickProds = new Map();
+  cats = (await db.from("categories").select("id,name").order("name")).data || [];
+  const catName = id => (cats.find(c => c.id === id) || {}).name || "category";
+  const toLocal = iso => { if (!iso) return ""; const d = new Date(iso), p = n => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
+  const fmt = iso => iso ? new Date(iso).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) : "";
+
+  el.innerHTML = `<div class="row between" style="margin-bottom:12px;flex-wrap:wrap"><span class="muted">Create offers customers can apply in the cart. Everything is checked again on the server when the order is placed.</span><button class="btn" id="add" type="button">+ New coupon</button></div>
+    <div class="table-wrap"><table><thead><tr><th>Code</th><th>Offer</th><th>Applies to</th><th>Valid</th><th class="right">Used</th><th>Status</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>`;
+
+  const offer = c => c.kind === "free_delivery" ? "Free delivery"
+    : c.kind === "percent" ? `${Number(c.value)}% off${c.max_discount ? ` (up to ${inr(c.max_discount)})` : ""}` : `${inr(c.value)} off`;
+  const scope = async c => c.applies_to === "all" ? "Everything"
+    : c.applies_to === "categories" ? (c.category_ids || []).map(catName).join(", ") || "—" : `${(c.product_ids || []).length} product(s)`;
+  const state = c => !c.active ? '<span class="badge bad">Off</span>'
+    : c.ends_at && new Date(c.ends_at) < new Date() ? '<span class="badge bad">Expired</span>'
+    : c.starts_at && new Date(c.starts_at) > new Date() ? '<span class="badge warn">Scheduled</span>'
+    : c.usage_limit && (used[c.id] || 0) >= c.usage_limit ? '<span class="badge warn">All used</span>' : '<span class="badge ok">Live</span>';
+
+  async function load() {
+    const [a, u] = await Promise.all([db.from("coupons").select("*").order("created_at", { ascending: false }),
+      db.from("orders").select("coupon_id").not("coupon_id", "is", null).neq("status", "cancelled").limit(5000)]);
+    if (a.error) return RP.toast(a.error.message, true);
+    list = a.data || []; used = {}; ((u.data) || []).forEach(o => (used[o.coupon_id] = (used[o.coupon_id] || 0) + 1));
+    $("rows").innerHTML = (await Promise.all(list.map(async c => `<tr><td><span class="code">${esc(c.code)}</span>${c.is_public ? ' <span class="badge">Shown</span>' : ""}</td>
+      <td><b>${esc(offer(c))}</b><div class="muted" style="font-size:.8rem">${esc(c.description || "")}${c.min_order > 0 ? ` · min ${inr(c.min_order)}` : ""}${c.first_order_only ? " · first order" : ""}</div></td>
+      <td>${esc(await scope(c))}</td>
+      <td class="muted" style="font-size:.82rem">${c.starts_at ? esc(fmt(c.starts_at)) : "Now"}<br>to ${c.ends_at ? esc(fmt(c.ends_at)) : "no end"}</td>
+      <td class="right">${used[c.id] || 0}${c.usage_limit ? " / " + c.usage_limit : ""}</td><td>${state(c)}</td>
+      <td class="right"><button class="btn ghost" data-e="${c.id}" style="min-height:32px">Edit</button> <button class="btn ghost" data-t="${c.id}" style="min-height:32px">${c.active ? "Turn off" : "Turn on"}</button></td></tr>`))).join("")
+      || `<tr><td colspan="7" class="muted">No coupons yet. Click “New coupon”.</td></tr>`;
+  }
+
+  // ----- form behaviour -----
+  function drawKind() {
+    const k = $("c_kind").value;
+    $("valBox").classList.toggle("hidden", k === "free_delivery"); $("maxBox").classList.toggle("hidden", k !== "percent");
+    $("valLbl").textContent = k === "percent" ? "Percentage (%)" : "Amount off (₹)";
+    $("c_value").max = k === "percent" ? 100 : ""; $("c_value").required = k !== "free_delivery";
+    $("catWrap").classList.toggle("hidden", $("c_applies").value !== "categories");
+    $("prodWrap").classList.toggle("hidden", $("c_applies").value !== "products");
+    $("appHelp").textContent = k === "free_delivery" ? "Free delivery works with home delivery. The items chosen here must be in the cart." : "Percentage and amount are worked out only on the matching items.";
+    summary();
+  }
+  function drawChips() {
+    $("pChips").innerHTML = [...pickProds].map(([id, n]) => `<span class="chipx">${esc(n)}<button type="button" data-rp="${id}" aria-label="Remove">×</button></span>`).join("");
+    summary();
+  }
+  function summary() {
+    const k = $("c_kind").value, v = Number($("c_value").value) || 0, m = Number($("c_max").value) || 0, min = Number($("c_min").value) || 0, ap = $("c_applies").value;
+    const what = k === "free_delivery" ? "Free delivery" : k === "percent" ? `${v}% off${m ? ` up to ${inr(m)}` : ""}` : `${inr(v)} off`;
+    const on = ap === "all" ? "on everything" : ap === "categories" ? `on ${pickCats.size} categor${pickCats.size === 1 ? "y" : "ies"}` : `on ${pickProds.size} product(s)`;
+    $("summary").innerHTML = `<b>${esc($("c_code").value.toUpperCase() || "CODE")}</b>: ${esc(what)} ${esc(on)}${min > 0 ? `, when the order is ${esc(inr(min))} or more` : ""}.`;
+  }
+  ["c_kind", "c_applies"].forEach(i => ($(i).onchange = drawKind));
+  ["c_value", "c_max", "c_min", "c_code"].forEach(i => ($(i).oninput = summary));
+  $("catBox").innerHTML = cats.map(c => `<label class="chk"><input type="checkbox" value="${c.id}"> ${esc(c.name)}</label>`).join("") || `<span class="muted">No categories yet.</span>`;
+  $("catBox").onchange = e => { e.target.checked ? pickCats.add(e.target.value) : pickCats.delete(e.target.value); summary(); };
+  let t; $("c_pq").oninput = () => { clearTimeout(t); t = setTimeout(async () => {
+    const s = $("c_pq").value.replace(/[,()%*]/g, " ").trim(); if (!s) { $("pRes").innerHTML = ""; return; }
+    const { data } = await db.from("products").select("id,name,sku").eq("active", true).or(`name.ilike.%${s}%,sku.ilike.%${s}%`).limit(6);
+    $("pRes").innerHTML = (data || []).map(p => `<button type="button" data-ap="${p.id}" data-n="${esc(p.name)}">${esc(p.name)} <span class="muted">${esc(p.sku || "")}</span></button>`).join("") || `<span class="muted">No match.</span>`;
+  }, 250); };
+  $("pRes").onclick = e => { const b = e.target.closest("[data-ap]"); if (!b) return; pickProds.set(b.dataset.ap, b.dataset.n); $("c_pq").value = ""; $("pRes").innerHTML = ""; drawChips(); };
+  $("pChips").onclick = e => { const b = e.target.closest("[data-rp]"); if (!b) return; pickProds.delete(b.dataset.rp); drawChips(); };
+
+  async function open(c) {
+    edit = c || null; $("dTitle").textContent = c ? "Edit coupon " + c.code : "New coupon"; $("form").reset();
+    pickCats = new Set(c?.category_ids || []); pickProds = new Map();
+    if (c && (c.product_ids || []).length) {
+      const { data } = await db.from("products").select("id,name").in("id", c.product_ids);
+      (data || []).forEach(p => pickProds.set(p.id, p.name));
+    }
+    $("c_code").value = c?.code || ""; $("c_code").readOnly = !!c; $("c_desc").value = c?.description || "";
+    $("c_kind").value = c?.kind || "percent"; $("c_value").value = c && c.kind !== "free_delivery" ? c.value : ""; $("c_max").value = c?.max_discount || "";
+    $("c_min").value = c ? c.min_order : 0; $("c_applies").value = c?.applies_to || "all";
+    $("c_from").value = toLocal(c?.starts_at); $("c_to").value = toLocal(c?.ends_at);
+    $("c_limit").value = c?.usage_limit || ""; $("c_per").value = c ? (c.per_user_limit ?? "") : 1;
+    $("c_first").checked = !!c?.first_order_only; $("c_public").checked = !!c?.is_public; $("c_active").checked = c ? c.active : true;
+    $("catBox").querySelectorAll("input").forEach(i => (i.checked = pickCats.has(i.value)));
+    drawKind(); drawChips(); $("dlg").showModal();
+  }
+  $("add").onclick = () => open(null); $("cNo").onclick = () => $("dlg").close();
+  $("rows").onclick = async e => {
+    const b = e.target.closest("[data-e]"), tg = e.target.closest("[data-t]");
+    if (b) open(list.find(c => c.id === b.dataset.e));
+    if (tg) { const c = list.find(x => x.id === tg.dataset.t); const { error } = await db.from("coupons").update({ active: !c.active }).eq("id", c.id); if (error) return RP.toast(error.message, true); load(); }
+  };
+  $("form").onsubmit = async e => {
+    e.preventDefault();
+    const k = $("c_kind").value, ap = $("c_applies").value, val = k === "free_delivery" ? 0 : Number($("c_value").value);
+    if (k !== "free_delivery" && !(val > 0)) return RP.toast("Enter a discount above zero", true);
+    if (k === "percent" && val > 100) return RP.toast("A percentage cannot be above 100", true);
+    if (ap === "categories" && !pickCats.size) return RP.toast("Choose at least one category", true);
+    if (ap === "products" && !pickProds.size) return RP.toast("Choose at least one product", true);
+    const from = $("c_from").value ? new Date($("c_from").value).toISOString() : null, to = $("c_to").value ? new Date($("c_to").value).toISOString() : null;
+    if (from && to && new Date(to) <= new Date(from)) return RP.toast("The end must be after the start", true);
+    const rec = { code: $("c_code").value.trim().toUpperCase(), description: $("c_desc").value.trim() || null, kind: k, value: val,
+      max_discount: k === "percent" && Number($("c_max").value) > 0 ? Number($("c_max").value) : null, min_order: Number($("c_min").value) || 0,
+      applies_to: ap, category_ids: ap === "categories" ? [...pickCats] : [], product_ids: ap === "products" ? [...pickProds.keys()] : [],
+      starts_at: from, ends_at: to, usage_limit: Number($("c_limit").value) > 0 ? parseInt($("c_limit").value, 10) : null,
+      per_user_limit: Number($("c_per").value) > 0 ? parseInt($("c_per").value, 10) : null,
+      first_order_only: $("c_first").checked, is_public: $("c_public").checked, active: $("c_active").checked };
+    $("cSave").disabled = true;
+    const { error } = edit ? await db.from("coupons").update(rec).eq("id", edit.id) : await db.from("coupons").insert(rec);
+    $("cSave").disabled = false;
+    if (error) return RP.toast(/coupons_code_uq|duplicate/i.test(error.message) ? "This code already exists" : error.message, true);
+    $("dlg").close(); RP.toast("Coupon saved"); load();
+  };
+  await load();
+});
+</script>
+</body>
+</html>

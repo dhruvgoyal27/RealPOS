@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Customers · RealPOS</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../css/styles.css">
+</head>
+<body class="erp">
+<div id="root"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.52.0"></script>
+<script src="../js/config.js"></script>
+<script src="../js/app.js"></script>
+<script src="../js/shell.js"></script>
+<script>
+RP.mountAdmin("customers", "Customers", async el => {
+  const db = RP.db, esc = RP.esc, inr = RP.inr, $ = id => document.getElementById(id), PAGE = 50;
+  let rows = [], total = 0, term = "";
+  el.innerHTML = `<div class="row between" style="margin-bottom:12px;flex-wrap:wrap;gap:8px"><input id="q" type="search" placeholder="Search name or phone" style="max-width:320px"><span class="muted" id="cnt"></span></div>
+    <div class="table-wrap"><table><thead><tr><th>Customer</th><th>Phone</th><th class="right">Orders</th><th class="right">Total spent</th><th>Last order</th><th>Address</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
+    <div class="row" style="justify-content:center;margin:14px 0"><button class="btn ghost hidden" id="more" type="button">Load more</button></div>`;
+  async function load(reset) {
+    if (reset) rows = [];
+    const { data, error } = await db.rpc("admin_customers", { p_search: term || null, p_limit: PAGE, p_offset: rows.length });
+    if (error) return RP.toast(error.message, true);
+    rows = rows.concat(data || []); total = rows.length ? Number(rows[0].total_count) : 0;
+    $("rows").innerHTML = rows.map(c => `<tr><td><b>${esc(c.name)}</b></td><td>${esc(c.phone || "")}</td><td class="right">${c.orders}</td><td class="right">${inr(c.spent)}</td>
+      <td>${c.last_order ? new Date(c.last_order).toLocaleDateString("en-IN", { dateStyle: "medium" }) : "—"}</td>
+      <td class="muted" style="max-width:260px;overflow:hidden;text-overflow:ellipsis">${esc(c.address || "")}</td>
+      <td class="right">${c.phone ? `<a class="btn ghost" style="min-height:32px" href="tel:${esc(c.phone)}">Call</a> <a class="btn ghost" style="min-height:32px" target="_blank" rel="noopener" href="https://wa.me/${esc(String(c.phone).replace(/\D/g, "").replace(/^(\d{10})$/, "91$1"))}">WhatsApp</a>` : ""}</td></tr>`).join("")
+      || `<tr><td colspan="7" class="muted">No customers yet.</td></tr>`;
+    $("cnt").textContent = `${rows.length} of ${total}`; $("more").classList.toggle("hidden", rows.length >= total);
+  }
+  let t; $("q").oninput = e => { clearTimeout(t); t = setTimeout(() => { term = e.target.value.trim(); load(true); }, 300); };
+  $("more").onclick = () => load(false);
+  await load(true);
+});
+</script>
+</body>
+</html>
