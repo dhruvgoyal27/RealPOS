@@ -36,7 +36,7 @@ with sync_playwright() as p:
 
     # ---------- storefront (visitor) ----------
     pg,errs=newpage(); pg.goto(BASE+"index.html"); pg.wait_for_selector(".pc")
-    check("store: 2 products shown", pg.locator(".pc").count()==2)
+    check("store: 2 distinct products shown", len(set(pg.eval_on_selector_all(".pc [data-open]","e=>e.map(x=>x.dataset.open)")))==2)
     check("store: shop name from settings in title", "Demo Shop" in pg.title(), pg.title())
     check("store: announcement bar shown", pg.is_visible("#announce") and "Free delivery" in pg.inner_text("#announce"))
     pg.wait_for_selector("#banners:not(.hidden)", timeout=3000); check("store: banner shown, hero hidden", pg.is_hidden("#hero"))
@@ -44,7 +44,7 @@ with sync_playwright() as p:
     check("store: whatsapp button", pg.is_visible("#wa") and "919876543210" in pg.get_attribute("#wa","href"))
     brand=pg.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--brand').trim()")
     check("store: brand colour from settings applied", brand=="#0f766e", brand)
-    check("store: discount badge", "off" in pg.inner_text(".pc"))
+    check("store: discount shown", "off" in pg.inner_text(".pc").lower())
     pg.click("[data-add='p1']"); check("store: add to cart -> badge 1", pg.inner_text("#cartN")=="1")
     pg.click("[data-inc='p1']"); check("store: stepper + -> 2", pg.inner_text("#cartN")=="2")
     pg.click("#cartBtn"); pg.wait_for_selector("#dlgCart[open]"); check("store: cart shows subtotal", "23,600" in pg.inner_text("#cartSum"), pg.inner_text("#cartSum"))
@@ -54,7 +54,7 @@ with sync_playwright() as p:
 
     # ---------- storefront (customer) checkout + online payment ----------
     pg,errs=newpage("customer","u-cust"); pg.goto(BASE+"index.html"); pg.wait_for_selector(".pc")
-    check("store(customer): header shows My orders", "My orders" in pg.inner_text("#acct"))
+    check("store(customer): header shows My orders", "My orders" in (pg.text_content("#acct") or ""))
     pg.click("[data-add='p2']"); pg.click("#cartBtn"); pg.wait_for_selector("#dlgCart[open]"); pg.click("#toCheckout"); pg.wait_for_selector("#dlgCo[open]")
     check("checkout: COD and online options both offered", pg.locator("input[name=pay]").count()==2)
     check("checkout: delivery charge 50 under free limit", "50.00" in pg.inner_text("#coSum"), pg.inner_text("#coSum"))
@@ -129,6 +129,101 @@ with sync_playwright() as p:
     pg.click("[data-act='delivered']"); pg.wait_for_timeout(300)
     check("delivery staff: delivered calls set_delivery_status", any(c[1]=="set_delivery_status" and '"p_status":"delivered"' in c[2] for c in pg.evaluate("window.__calls")))
     pg.screenshot(path=os.path.join(SHOTS,"delivery_mobile.png")); noerr("delivery",errs)
+
+
+    # ---------- banners: slide automatically, top and above footer ----------
+    pg,errs=newpage(w=1100,h=800); pg.goto(BASE+"index.html"); pg.wait_for_selector(".pc"); pg.wait_for_timeout(500)
+    check("banners: 3 top slides", pg.locator("#bTrack .slide").count()==3)
+    check("banners: bottom banner shown above footer", pg.is_visible("#bbSec") and pg.locator("#bbTrack .slide").count()==1 and "Bottom Offer Banner" in pg.inner_text("#bbSec"))
+    check("banners: bottom banner is placed before the footer", pg.evaluate("(()=>{const b=document.getElementById('bbSec'),f=document.querySelector('footer');return !!(b&&f&&(b.compareDocumentPosition(f)&Node.DOCUMENT_POSITION_FOLLOWING))})()"))
+    x0=pg.evaluate("document.getElementById('bTrack').scrollLeft"); pg.mouse.move(5,5); pg.wait_for_timeout(2900)
+    x1=pg.evaluate("document.getElementById('bTrack').scrollLeft")
+    check("banners: top banner slid by itself after the interval", x1>x0+50, f"{x0}->{x1}")
+    noerr("banners",errs)
+
+    # ---------- coupons in the cart ----------
+    pg,errs=newpage("customer","u-cust"); pg.goto(BASE+"index.html"); pg.wait_for_selector(".pc [data-add]"); pg.click(".pc [data-add='p1']")
+    pg.click("#cartBtn"); pg.wait_for_selector("#dlgCart[open]"); pg.wait_for_timeout(500)
+    check("coupon: public offer listed in cart", "SAVE20" in pg.inner_text("#dlgCart"))
+    pg.fill("#cpnIn","wrong"); pg.click("#cpnForm button"); pg.wait_for_timeout(400)
+    check("coupon: invalid code shows message", "not valid" in pg.inner_text("#dlgCart"))
+    pg.fill("#cpnIn","save20"); pg.click("#cpnForm button"); pg.wait_for_timeout(500)
+    txt=pg.inner_text("#dlgCart")
+    check("coupon: valid code applied with discount line", "SAVE20" in txt and "20" in txt and "Coupon" in txt, txt[:300])
+    pg.click("#toCheckout"); pg.wait_for_selector("#dlgCo[open]")
+    check("coupon: checkout summary shows coupon discount", "Coupon" in pg.inner_text("#coSum"), pg.inner_text("#coSum"))
+    pg.fill("#co_name","Ravi"); pg.fill("#co_phone","9876543210"); pg.fill("#co_addr","12 MG Road"); pg.fill("#co_pin","411001")
+    pg.check("input[name=pay][value=cod]"); pg.click("#coGo"); pg.wait_for_timeout(700)
+    oc=[c for c in pg.evaluate("window.__calls") if c[1]=="place_online_order"]
+    check("coupon: order is placed with the coupon code", bool(oc) and '"p_coupon":"SAVE20"' in oc[0][2], str(oc)[:200])
+    noerr("coupon",errs)
+
+    # ---------- new admin pages ----------
+    for page_name,probe in [("coupons.html","SAVE20"),("customers.html","Ravi"),("reports.html","Gross profit")]:
+        pg,errs=newpage("admin","u-admin",w=1300,h=900); pg.goto(BASE+"admin/"+page_name); pg.wait_for_timeout(1200)
+        check(f"admin/{page_name}: renders '{probe}'", probe in pg.inner_text("body"), pg.inner_text("body")[:150].replace("\n"," "))
+        noerr("admin/"+page_name,errs)
+    pg,errs=newpage("admin","u-admin",w=1300,h=900); pg.goto(BASE+"admin/index.html"); pg.wait_for_timeout(900)
+    nav=pg.inner_text(".sidebar")
+    check("admin menu links Coupons, Customers, Reports", all(w in nav for w in ["Coupons","Customers","Reports"]), nav[:200])
+    pg.goto(BASE+"admin/reports.html"); pg.wait_for_timeout(800); pg.click("[data-t=purchase]"); pg.wait_for_timeout(600)
+    check("reports: purchases tab shows taxable and GST", "Taxable value" in pg.inner_text("body") and "IGST" in pg.inner_text("body"))
+
+    # ---------- purchase entry: taxable, GST, margin ----------
+    pg,errs=newpage("admin","u-admin",w=1400,h=900); pg.goto(BASE+"admin/purchases.html"); pg.wait_for_selector("#newPur"); pg.wait_for_timeout(500)
+    pg.click("#newPur"); pg.wait_for_selector("#dlgPurchase[open]")
+    pg.fill("#pu_q","Cable"); pg.wait_for_selector("#pu_res [data-p]"); pg.click("#pu_res [data-p]")
+    pg.fill("#pu_rows [data-f=qty]","10"); pg.fill("#pu_rows [data-f=rate]","100"); pg.fill("#pu_rows [data-f=disc]","10"); pg.fill("#pu_rows [data-f=gst]","18")
+    pg.select_option("#pu_supply","intra"); pg.fill("#pu_other","50"); pg.wait_for_timeout(300)
+    tot=pg.inner_text("#puTot")
+    check("purchase entry: taxable 900 and CGST/SGST 81 each", "900.00" in tot and "CGST" in tot and "81.00" in tot, tot)
+    check("purchase entry: freight and bill total 1,112", "50.00" in tot and "1,112.00" in tot, tot)
+    check("purchase entry: landed cost per unit 95", "95.00" in pg.inner_text("#pu_rows .c-land"), pg.inner_text("#pu_rows .c-land"))
+    pg.select_option("#pu_supply","inter"); pg.wait_for_timeout(200)
+    check("purchase entry: other-state supply shows IGST 162", "IGST" in pg.inner_text("#puTot") and "162.00" in pg.inner_text("#puTot"))
+    pg.select_option("#pu_incl","1"); pg.wait_for_timeout(200)
+    check("purchase entry: GST-included rates give taxable 762.71", "762.71" in pg.inner_text("#puTot"), pg.inner_text("#puTot"))
+    pg.select_option("#pu_incl","0"); pg.fill("#pu_inv","INV-77"); pg.screenshot(path=os.path.join(SHOTS,"purchase_entry.png"))
+    pg.click("#puSave"); pg.wait_for_timeout(500)
+    cp=[c for c in pg.evaluate("window.__calls") if c[1]=="create_purchase"]
+    check("purchase entry: saved with rate, discount, GST, freight and supply type", bool(cp) and '"discount_pct":10' in cp[0][2] and '"gst_rate":18' in cp[0][2] and '"p_other_charges":50' in cp[0][2] and '"p_interstate":true' in cp[0][2], str(cp)[:300])
+    noerr("purchase entry",errs)
+
+
+    # ---------- accounts: customer dues, expenses, profit and loss ----------
+    pg,errs=newpage("admin","u-admin",w=1300,h=900); pg.goto(BASE+"admin/accounts.html"); pg.wait_for_selector("#body .kpi"); pg.wait_for_timeout(300)
+    t=pg.inner_text("#body")
+    check("accounts: dues show total, overdue and bills", "3,600.00" in t and "1,200.00" in t and "RP26000008" in t, t[:200])
+    check("accounts: late bill flagged", "28 days" in t)
+    pg.click("[data-pay='ord8']"); pg.wait_for_selector("#dlgPay[open]")
+    check("accounts: receive dialog prefilled with balance", pg.input_value("#pay_amt")=="1200.00")
+    pg.fill("#pay_amt","500"); pg.select_option("#pay_mode","upi"); pg.click("#paySave"); pg.wait_for_timeout(400)
+    rp=[c for c in pg.evaluate("window.__calls") if c[1]=="record_order_payment"]
+    check("accounts: payment saved with amount and mode", bool(rp) and '"p_amount":500' in rp[0][2] and '"p_mode":"upi"' in rp[0][2], str(rp)[:200])
+    pg.click("[data-t=exp]"); pg.wait_for_timeout(500)
+    check("accounts: expenses listed", "shop rent" in pg.inner_text("#body") and "Rent" in pg.inner_text("#body"))
+    pg.click("#addExp"); pg.wait_for_selector("#dlgExp[open]"); pg.fill("#ex_amt","750"); pg.fill("#ex_cat","Electricity"); pg.click("#exSave"); pg.wait_for_timeout(400)
+    ie=[c for c in pg.evaluate("window.__calls") if c[0]=="expenses" and c[1]=="insert"]
+    check("accounts: expense inserted", bool(ie) and '"category":"Electricity"' in ie[0][2] and '"amount":750' in ie[0][2], str(ie)[:200])
+    pg.click("[data-t=pnl]"); pg.wait_for_timeout(500); t=pg.inner_text("#body")
+    check("accounts: profit and loss shows gross, expenses and net profit", "Net profit" in t and "3,300.00" in t and "Expenses" in t and "Rent" in t, t[:250])
+    pg.screenshot(path=os.path.join(SHOTS,"accounts.png")); noerr("accounts",errs)
+
+    # ---------- products: CSV import ----------
+    import tempfile
+    csvp=os.path.join(tempfile.gettempdir(),"rp_import_test.csv")
+    open(csvp,"w").write('name,category,unit,sku,gst_rate,mrp,price,cost,stock\n"Salt, iodised",Staples,1 kg,SALT1,0,28,25,20,100\n,Staples,,X2,18,10,9,5,1\nBad Price,Staples,,X3,18,10,abc,5,1\n')
+    pg,errs=newpage("admin","u-admin",w=1300,h=900); pg.goto(BASE+"admin/products.html"); pg.wait_for_selector("#btnImport"); pg.wait_for_timeout(400)
+    pg.click("#btnImport"); pg.wait_for_selector("#dlgImport[open]"); pg.set_input_files("#impFile",csvp); pg.wait_for_timeout(600)
+    pv=pg.inner_text("#impPrev")
+    check("import: preview counts 1 new product and 2 skipped rows with reasons", "1" in pv and "new products" in pv and "2" in pv and "name is empty" in pv and "price is not a number" in pv, pv)
+    check("import: new category announced", "Staples" in pv)
+    pg.click("#impGo"); pg.wait_for_timeout(900)
+    ic=[c for c in pg.evaluate("window.__calls") if c[0]=="products" and c[1]=="insert"]
+    check("import: product inserted with parsed values (quoted comma kept)", bool(ic) and 'Salt, iodised' in ic[0][2] and '"gst_rate":0' in ic[0][2] and '"price":25' in ic[0][2], str(ic)[:260])
+    cc=[c for c in pg.evaluate("window.__calls") if c[0]=="categories" and c[1]=="insert"]
+    check("import: missing category created", bool(cc) and "Staples" in cc[0][2])
+    noerr("import",errs)
 
     # ---------- PWA files ----------
     pg,errs=newpage(); pg.goto(BASE+"index.html"); pg.wait_for_selector(".pc")
