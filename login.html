@@ -7,6 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/styles.css">
+<link rel="stylesheet" href="css/upgrade.css">
 </head>
 <body>
 <main class="auth">
@@ -24,7 +25,7 @@
         <div><label for="inEmail">Email</label><input id="inEmail" type="email" autocomplete="username" required placeholder="you@example.com"></div>
         <div><label for="inPass">Password</label><input id="inPass" type="password" autocomplete="current-password" required></div>
         <button class="btn block" type="submit" style="min-height:48px">Sign in</button>
-      </form>
+      <a href="reset.html">Forgot password?</a></form>
 
       <form id="formUp" class="stack hidden">
         <div><label for="upName">Full name</label><input id="upName" autocomplete="name" required></div>
@@ -55,7 +56,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.52.0"></script>
 <script src="js/config.js"></script>
-<script src="js/app.js"></script>
+<script src="js/app.js"></script><script src="js/upgrade.js"></script>
 <script>
 (function () {
   const $ = id => document.getElementById(id);
