@@ -23,6 +23,7 @@
   .age{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));margin-bottom:14px}
   @media print{.ctl,.tabs2,.noprint{display:none!important}}
 </style>
+<link rel="stylesheet" href="../css/upgrade.css">
 </head>
 <body class="erp">
 <div id="root"></div>
@@ -52,7 +53,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.52.0"></script>
 <script src="../js/config.js"></script>
-<script src="../js/app.js"></script>
+<script src="../js/app.js"></script><script src="../js/upgrade.js"></script>
 <script src="../js/shell.js"></script>
 <script>
 RP.mountAdmin("accounts", "Accounts", async el => {
