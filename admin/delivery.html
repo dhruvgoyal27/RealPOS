@@ -16,6 +16,7 @@
   @media(min-width:900px){.dgrid{grid-template-columns:1fr 1fr}}
   dialog{width:min(420px,94vw)}
 </style>
+<link rel="stylesheet" href="../css/upgrade.css">
 </head>
 <body class="erp">
 <div id="root"></div>
@@ -29,7 +30,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.52.0"></script>
 <script src="../js/config.js"></script>
-<script src="../js/app.js"></script>
+<script src="../js/app.js"></script><script src="../js/upgrade.js"></script>
 <script src="../js/shell.js"></script>
 <script>
 RP.mountAdmin("delivery", "Delivery", async el => {
@@ -54,7 +55,7 @@ RP.mountAdmin("delivery", "Delivery", async el => {
   const nameOf = id => (staff.find(s => s.id === id) || {}).full_name || "—";
 
   async function loadOrders() {
-    let q = db.from("orders").select("*, customers(name,phone), order_items(name,qty)").in("fulfilment", ["delivery", "pickup"]);
+    let q = db.from("orders").select("*, customers(name,phone), order_items(id,name,qty,delivered_qty)").in("fulfilment", ["delivery", "pickup"]);
     q = view === "active" ? q.in("status", ["placed", "packed", "out_for_delivery", "failed"]).order("created_at", { ascending: true })
                           : q.in("status", ["delivered", "completed"]).order("delivered_at", { ascending: false });
     const { data, error } = await q.limit(60);
@@ -76,13 +77,13 @@ RP.mountAdmin("delivery", "Delivery", async el => {
         <div class="muted">${new Date(o.created_at).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })} · ${isDel ? "Home delivery" : "Store pickup"}</div>
         <div><b>${esc(o.delivery_name || o.customers?.name || "Customer")}</b> ${phone ? `· <a href="tel:${phone}">${esc(phone)}</a>` : ""}</div>
         ${isDel ? `<div>${esc(o.delivery_address || "")}${o.delivery_pincode ? " - " + esc(o.delivery_pincode) : ""}</div>` : ""}
-        <div class="muted" style="font-size:.85rem">${(o.order_items || []).map(i => esc(i.name) + " ×" + i.qty).join(", ")}</div>
+        <div class="muted" style="font-size:.85rem">${(o.order_items || []).map(i => esc(i.name) + " ×" + i.qty + (i.delivered_qty && i.delivered_qty<i.qty ? " ("+i.delivered_qty+" delivered)" : "")).join(", ")}</div>
         ${o.note ? `<div class="muted">Note: ${esc(o.note)}</div>` : ""}
         ${o.payment_mode === "razorpay" && !o.paid ? '<div><span class="badge warn">Awaiting online payment</span></div>' : ""}
         <div class="row between"><span>${esc(o.payment_mode === "cod" ? "Cash on delivery" : o.payment_mode.toUpperCase())}</span><b>${inr(pay)}</b></div>
         ${isDel && active ? `<div><label>Delivery person</label><select data-assign="${o.id}"><option value="">— unassigned —</option>${staff.filter(s => s.active || s.id === o.assigned_to).map(s => `<option value="${s.id}" ${s.id === o.assigned_to ? "selected" : ""}>${esc(s.full_name || s.phone || "Staff")}</option>`).join("")}</select></div>`
           : isDel ? `<div class="muted">Delivered by ${esc(nameOf(o.assigned_to))}${o.cod_settled ? " · cash received" : o.payment_mode === "cod" ? " · cash pending" : ""}</div>` : ""}
-        <div class="row" style="flex-wrap:wrap">${btns}</div></div>`;
+        <div class="row" style="flex-wrap:wrap">${btns}${o.status==="out_for_delivery"?`<button class="btn ghost" data-partial="${o.id}">Partial delivery</button>`:""}${["packed","out_for_delivery","failed"].includes(o.status)&&o.fulfilment==="delivery"?`<button class="btn ghost" data-dcancel="${o.id}">Cancel delivery</button>`:""}</div></div>`;
     }).join("") || `<div class="card"><p class="muted">${view === "active" ? "No active delivery or pickup orders." : "Nothing here yet."}</p></div>`;
   }
 
@@ -107,6 +108,7 @@ RP.mountAdmin("delivery", "Delivery", async el => {
     RP.toast("Updated"); loadOrders();
   }
   $("list").onclick = e => {
+    const pa=e.target.closest('[data-partial]'),ca=e.target.closest('[data-dcancel]');if(pa||ca){const b=pa||ca,o=orders.find(x=>x.id===(pa?pa.dataset.partial:ca.dataset.dcancel));return RP.action(b,async()=>{await RP.deliveryAction(o,!!pa);await loadOrders(); });}
     const a = e.target.closest("[data-act]"), f = e.target.closest("[data-fail]");
     if (a) {
       const to = a.dataset.act;
