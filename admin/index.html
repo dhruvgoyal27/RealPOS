@@ -16,17 +16,18 @@
   .two{display:grid;gap:12px;grid-template-columns:1fr}
   @media(min-width:900px){.two{grid-template-columns:1fr 1fr}}
   .ctl{display:grid;gap:8px;grid-template-columns:1fr 1fr;margin-bottom:12px}
-  @media(min-width:800px){.ctl{grid-template-columns:200px 220px 1fr;align-items:end}}
+  @media(min-width:800px){.ctl{grid-template-columns:160px 160px 180px 1fr;align-items:end}}
   .rep-h{display:none}
   @media print{.rep-h{display:block}}
 </style>
+<link rel="stylesheet" href="../css/upgrade.css">
 </head>
 <body class="erp">
 <div id="root"></div>
 <div id="printRoot"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.52.0"></script>
 <script src="../js/config.js"></script>
-<script src="../js/app.js"></script>
+<script src="../js/app.js"></script><script src="../js/upgrade.js"></script>
 <script src="../js/shell.js"></script>
 <script>
 RP.mountAdmin("dashboard", "Dashboard", async el => {
@@ -38,7 +39,7 @@ RP.mountAdmin("dashboard", "Dashboard", async el => {
   const outlets = (await db.from("outlets").select("*").eq("active", true).order("created_at")).data || [];
   el.innerHTML = `
     <div class="ctl">
-      <div><label>Date</label><input id="date" type="date" value="${today}" max="${today}"></div>
+      <div><label>From date</label><input id="from" type="date" value="${today.slice(0,8)}01" max="${today}"></div><div><label>To date</label><input id="date" type="date" value="${today}" max="${today}"></div>
       <div><label>Outlet</label><select id="out"><option value="">All outlets</option>${outlets.map(o => `<option value="${o.id}">${esc(o.name)}</option>`).join("")}</select></div>
       <div class="row" style="justify-content:flex-end"><button class="btn ghost" id="csv" type="button">Export CSV</button><button class="btn" id="print" type="button">Print / PDF</button></div>
     </div>
@@ -58,17 +59,17 @@ RP.mountAdmin("dashboard", "Dashboard", async el => {
     const p_date = $("date").value, p_outlet = $("out").value || null;
     $("rep").innerHTML = `<p class="muted">Loading…</p>`;
     try { await db.rpc("release_unpaid"); } catch (e) {}
-    const [a, b] = await Promise.all([db.rpc("report_daily", { p_date, p_outlet }), db.rpc("report_averages", { p_date, p_outlet })]);
+    const [a, b] = await Promise.all([db.rpc("report_period", { p_from:$("from").value,p_to:p_date, p_outlet }), db.rpc("report_averages", { p_date, p_outlet })]);
     if (a.error || b.error) return ($("rep").innerHTML = `<div class="card">Could not load the report: ${esc((a.error || b.error).message)}.<br><span class="muted">Make sure the latest schema.sql has been run in Supabase.</span></div>`);
-    const d = a.data, m = b.data; last = { d, m, date: p_date };
+    const d = a.data, m = b.data; last = { d, m, date: $("from").value+" to "+p_date };
     const online = sum(d.by_source, x => x.k === "online"), offline = sum(d.by_source, x => x.k !== "online");
     const avgBill = d.orders ? d.total / d.orders : 0;
     $("rep").innerHTML = `
       <div class="grid cols-2">
-        <div class="card kpi"><span class="muted">Total day sale</span><b>${inr(d.total)}</b>${chg(pct(d.total, m.prev_day))}</div>
+        <div class="card kpi"><span class="muted">Total period sales</span><b>${inr(d.total)}</b></div>
         <div class="card kpi"><span class="muted">Orders</span><b>${d.orders}</b><small class="muted">Avg bill ${inr(avgBill)}</small></div>
-        <div class="card kpi"><span class="muted">Online</span><b>${inr(online)}</b><small class="muted">${d.total ? (online / d.total * 100).toFixed(0) : 0}% of day</small></div>
-        <div class="card kpi"><span class="muted">Offline (POS + Salesman)</span><b>${inr(offline)}</b><small class="muted">${d.total ? (offline / d.total * 100).toFixed(0) : 0}% of day</small></div>
+        <div class="card kpi"><span class="muted">Online</span><b>${inr(online)}</b><small class="muted">${d.total ? (online / d.total * 100).toFixed(0) : 0}% of period</small></div>
+        <div class="card kpi"><span class="muted">POS / Salesman</span><b>${inr(sum(d.by_source,x=>x.k==="pos"))} / ${inr(sum(d.by_source,x=>x.k==="salesman"))}</b><small class="muted">${d.total ? (offline / d.total * 100).toFixed(0) : 0}% of period</small></div>
       </div>
       <div class="grid cols-2">
         <div class="card kpi"><span class="muted">This month so far</span><b>${inr(m.month_total)}</b><small class="muted">Avg per day ${inr(m.month_avg_daily)}</small>${chg(pct(m.month_avg_daily, m.last_month_avg_daily))}</div>
@@ -86,16 +87,16 @@ RP.mountAdmin("dashboard", "Dashboard", async el => {
         <div class="card kpi"><span class="muted">Estimated gross profit</span><b>${inr(d.profit)}</b>
           <small class="muted">Sale ex-GST minus cost price (cost treated as excluding GST). Uses current cost prices.</small>
           <hr style="border:0;border-top:1px solid var(--line);margin:12px 0">
-          <span class="muted">Cancelled today</span><b>${d.cancelled_count} · ${inr(d.cancelled_amount)}</b><small class="muted">Not included in sales above</small></div>
+          <span class="muted">Cancelled in period</span><b>${d.cancelled_count} · ${inr(d.cancelled_amount)}</b><small class="muted">Not included in sales above</small></div>
       </div>
       <p class="muted" style="font-size:.8rem">Net of discounts and cancellations. India time. Financial year runs April to March.</p>`;
   }
 
-  $("date").onchange = run; $("out").onchange = run;
+  $("from").onchange=run; $("date").onchange = run; $("out").onchange = run;
   $("print").onclick = () => {
     if (!last) return;
     const outName = $("out").selectedOptions[0].textContent;
-    $("printRoot").innerHTML = `<div class="rep-h"><h2 style="margin:0">${esc(RP.cfg.SHOP_NAME)} — Daily sales report</h2><p>${esc(last.date)} · ${esc(outName)}</p></div>` + $("rep").innerHTML;
+    $("printRoot").innerHTML = `<div class="rep-h"><h2 style="margin:0">${esc(RP.cfg.SHOP_NAME)} — Period sales report</h2><p>${esc(last.date)} · ${esc(outName)}</p></div>` + $("rep").innerHTML;
     window.print();
   };
   $("csv").onclick = () => {
@@ -105,7 +106,7 @@ RP.mountAdmin("dashboard", "Dashboard", async el => {
     last.d.by_category.forEach(r => rows.push(["Category", r.k, r.qty, Number(r.amount).toFixed(2)]));
     last.d.by_source.forEach(r => rows.push(["Source", SRC[r.k] || r.k, r.orders, Number(r.amount).toFixed(2)]));
     last.d.by_payment.forEach(r => rows.push(["Payment", r.k, r.orders, Number(r.amount).toFixed(2)]));
-    rows.push(["Total", "Day sale", last.d.orders, Number(last.d.total).toFixed(2)]);
+    rows.push(["Total", "Period sales", last.d.orders, Number(last.d.total).toFixed(2)]);
     const blob = new Blob([rows.map(r => r.map(q).join(",")).join("\n")], { type: "text/csv" });
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "sales-" + last.date + ".csv"; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
