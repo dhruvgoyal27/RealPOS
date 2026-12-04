@@ -15,6 +15,7 @@
   .fl{display:grid;gap:8px;grid-template-columns:1fr 1fr}
   @media(min-width:800px){.fl{grid-template-columns:2fr 1fr auto}}
 </style>
+<link rel="stylesheet" href="../css/upgrade.css">
 </head>
 <body class="erp">
 <div id="root"></div>
@@ -24,7 +25,7 @@
     <h2>Start physical count</h2>
     <div><label>Outlet</label><select id="a_out" required></select></div>
     <div><label>Category (optional, count one category at a time)</label><select id="a_cat"><option value="">All products</option></select></div>
-    <div><label>Note</label><input id="a_note" maxlength="120" placeholder="e.g. Monthly count"></div>
+    <div><label>Brand (exact, optional)</label><input id="a_brand"></div><div><label>Specific products (select one or more; optional)</label><input id="a_search" placeholder="Search name, barcode or SKU"><div id="a_results" class="stack"></div><div id="a_selected" class="row wrap"></div></div><div><label>Note</label><input id="a_note" maxlength="120" placeholder="e.g. Monthly count"></div>
     <p class="muted" style="font-size:.85rem;margin:0">System quantities are frozen as a snapshot. Avoid billing the counted items until you apply, or counts may not match.</p>
     <div class="row between"><button type="button" class="btn ghost" id="aCancel">Cancel</button><button class="btn" id="aGo" type="submit">Start count</button></div>
   </form>
@@ -32,7 +33,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.52.0"></script>
 <script src="../js/config.js"></script>
-<script src="../js/app.js"></script>
+<script src="../js/app.js"></script><script src="../js/upgrade.js"></script>
 <script src="../js/shell.js"></script>
 <script>
 RP.mountAdmin("audit", "Stock audit", async el => {
@@ -62,13 +63,14 @@ RP.mountAdmin("audit", "Stock audit", async el => {
     $("start").onclick = () => $("dlgStart").showModal();
     el.querySelector("tbody").onclick = e => { const b = e.target.closest("[data-open]"); if (b) openAudit(data.find(a => a.id === b.dataset.open)); };
   }
+  const selected=new Map();const drawSelected=()=>{$('a_selected').innerHTML=[...selected].map(([id,n])=>`<button type="button" class="btn ghost" data-remove="${id}">${esc(n)} ×</button>`).join('');};$('a_selected').onclick=e=>{if(e.target.dataset.remove){selected.delete(e.target.dataset.remove);drawSelected();}};$('a_search').oninput=async()=>{const q=$('a_search').value.trim().replace(/[,()%*]/g,' ');if(!q)return $('a_results').innerHTML='';const r=await db.from('products').select('id,name').or(`name.ilike.%${q}%,barcode.ilike.%${q}%,sku.ilike.%${q}%`).limit(10);$('a_results').innerHTML=(r.data||[]).map(x=>`<button type="button" class="btn ghost" data-pick="${x.id}">${esc(x.name)}</button>`).join('');};$('a_results').onclick=e=>{if(e.target.dataset.pick){selected.set(e.target.dataset.pick,e.target.textContent);drawSelected();}};
   $("aCancel").onclick = () => $("dlgStart").close();
   $("formStart").onsubmit = async e => {
     e.preventDefault(); $("aGo").disabled = true;
-    const { data, error } = await db.rpc("start_audit", { p_outlet: $("a_out").value, p_note: $("a_note").value.trim() || null, p_category: $("a_cat").value || null });
+    const { data, error } = await db.rpc("start_audit_v2", { p_outlet: $("a_out").value, p_note: $("a_note").value.trim() || null, p_category: $("a_cat").value || null,p_brand:$("a_brand").value.trim()||null,p_ids:selected.size?[...selected.keys()]:null });
     $("aGo").disabled = false;
     if (error) return RP.toast(error.message, true);
-    $("dlgStart").close();
+    $("dlgStart").close(); selected.clear();drawSelected();
     const a = (await db.from("stock_audits").select("*, outlets(name)").eq("id", data).single()).data;
     openAudit(a);
   };
