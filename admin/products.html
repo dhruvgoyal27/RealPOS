@@ -16,6 +16,7 @@
   .toolbar{display:grid;gap:8px;grid-template-columns:1fr}
   @media(min-width:700px){.toolbar{grid-template-columns:2fr 1fr 1fr auto auto auto}}
 </style>
+<link rel="stylesheet" href="../css/upgrade.css">
 </head>
 <body class="erp">
 <div id="root"></div>
@@ -35,7 +36,7 @@
       <div><label>Selling price (incl. GST)</label><input id="f_price" type="number" min="0" step="0.01" required></div>
       <div><label>Cost price</label><input id="f_cost" type="number" min="0" step="0.01" value="0"></div>
       <div class="full"><label>Image URL (compressed WebP on a CDN)</label><input id="f_img" type="url" placeholder="https://..."></div>
-      <div class="full"><label>Description</label><textarea id="f_desc" rows="3" maxlength="1000"></textarea></div>
+      <div><label>Brand</label><input id="f_brand"></div><div><label>Manufacturer</label><input id="f_manufacturer"></div><div><label>POS price (blank uses website price)</label><input id="f_pos_price" type="number" min="0" step=".01"></div><div><label>Salesman price</label><input id="f_salesman_price" type="number" min="0" step=".01"></div><div><label>Delivery time</label><select id="f_eta"><option value="">Store default</option><option value="10">10 minutes</option><option value="30">30 minutes</option><option value="1440">1 day</option><option value="custom">Custom</option></select></div><div><label>Custom minutes (if selected)</label><input id="f_delivery_minutes" type="number" min="1" step="1"></div><div><label>Return days (0 = not offered)</label><input id="f_return_days" type="number" min="0" step="1"></div><div><label>Exchange days</label><input id="f_exchange_days" type="number" min="0" step="1"></div><div><label>Replacement days</label><input id="f_replacement_days" type="number" min="0" step="1"></div><div class="full"><label>Additional image URLs (one HTTPS URL per line)</label><textarea id="f_images" rows="3"></textarea></div><div class="full"><label>Recommended products — search by name / barcode</label><input id="recSearch" placeholder="Search products"><div id="recResults" class="row wrap"></div><div id="recSelected" class="row wrap"></div></div><div class="full"><label>Description</label><textarea id="f_desc" rows="3" maxlength="1000"></textarea></div>
       <div><label><input type="checkbox" id="f_online" style="width:auto;min-height:0"> Show in online store</label></div>
       <div><label><input type="checkbox" id="f_active" style="width:auto;min-height:0"> Active</label></div>
     </div>
@@ -81,7 +82,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.52.0"></script>
 <script src="../js/config.js"></script>
-<script src="../js/app.js"></script>
+<script src="../js/app.js"></script><script src="../js/upgrade.js"></script>
 <script src="../js/shell.js"></script>
 <script>
 RP.mountAdmin("products", "Products", async (el) => {
@@ -157,13 +158,19 @@ RP.mountAdmin("products", "Products", async (el) => {
 
   // ---- product dialog
   const num = v => (v === "" || v == null ? null : Number(v));
-  function openProduct(p) {
+  let recommended=new Map();
+  function drawRecommended(){ $('recSelected').innerHTML=[...recommended].map(([id,name])=>`<button type="button" class="btn ghost" data-remove-rec="${id}">${esc(name)} ×</button>`).join(''); }
+  $('recSelected').onclick=e=>{const b=e.target.closest('[data-remove-rec]');if(b){recommended.delete(b.dataset.removeRec);drawRecommended();}};
+  $('recSearch').oninput=async()=>{const q=$('recSearch').value.trim().replace(/[,()%*]/g,' ');if(!q){$('recResults').innerHTML='';return;}const r=await db.from('products').select('id,name').or(`name.ilike.%${q}%,barcode.ilike.%${q}%`).limit(12);$('recResults').innerHTML=(r.data||[]).map(x=>`<button type="button" class="btn ghost" data-rec="${x.id}">${esc(x.name)}</button>`).join('');$('recResults').onclick=e=>{const b=e.target.closest('[data-rec]');if(b&&b.dataset.rec!==editing?.id){recommended.set(b.dataset.rec,b.textContent);drawRecommended();}};};
+  async function openProduct(p) {
     editing = p || null;
     $("pTitle").textContent = p ? "Edit product" : "Add product";
     const set = (id, v) => ($(id).value = v ?? "");
     set("f_name", p?.name); set("f_sku", p?.sku); set("f_barcode", p?.barcode); set("f_cat", p?.category_id || "");
     set("f_hsn", p?.hsn); set("f_gst", p?.gst_rate ?? 18); set("f_mrp", p?.mrp); set("f_price", p?.price);
-    set("f_unit", p?.unit); set("f_cost", costOf(p)); set("f_img", p?.image_url); set("f_desc", p?.description);
+    set("f_unit", p?.unit); set("f_cost", p?.product_costs?.cost ?? (Array.isArray(p?.product_costs)?p.product_costs[0]?.cost:null));
+    ['brand','manufacturer','pos_price','salesman_price','delivery_minutes','return_days','exchange_days','replacement_days'].forEach(k=>set('f_'+k,p?.[k]??''));
+    set('f_eta',p?.delivery_minutes?([10,30,1440].includes(p.delivery_minutes)?String(p.delivery_minutes):'custom'):'');set('f_images',(p?.image_urls||[]).join('\n'));recommended=new Map((p?.recommended_ids||[]).map(id=>[id,id]));if(recommended.size){const r=await db.from('products').select('id,name').in('id',[...recommended.keys()]);(r.data||[]).forEach(x=>recommended.set(x.id,x.name));}drawRecommended();$('recResults').innerHTML='';$('recSearch').value=''; set("f_img", p?.image_url); set("f_desc", p?.description);
     $("f_online").checked = p ? p.show_online : true; $("f_active").checked = p ? p.active : true;
     $("dlgProduct").showModal();
   }
@@ -176,13 +183,14 @@ RP.mountAdmin("products", "Products", async (el) => {
       category_id: $("f_cat").value || null, hsn: $("f_hsn").value.trim() || null, gst_rate: num($("f_gst").value) ?? 18,
       unit: $("f_unit").value.trim() || null, mrp: num($("f_mrp").value), price: num($("f_price").value),
       image_url: $("f_img").value.trim() || null, description: $("f_desc").value.trim() || null,
-      show_online: $("f_online").checked, active: $("f_active").checked
+      show_online: $("f_online").checked, active: $("f_active").checked,
+      brand:$('f_brand').value.trim()||null,manufacturer:$('f_manufacturer').value.trim()||null,pos_price:num($('f_pos_price').value),salesman_price:num($('f_salesman_price').value),delivery_minutes:num($('f_eta').value==='custom'?$('f_delivery_minutes').value:$('f_eta').value),return_days:num($('f_return_days').value)||0,exchange_days:num($('f_exchange_days').value)||0,replacement_days:num($('f_replacement_days').value)||0,image_urls:$('f_images').value.split(/\n/).map(x=>x.trim()).filter(Boolean),recommended_ids:[...recommended.keys()]
     };
-    $("pSave").disabled = true;
+    if(rec.image_urls.some(u=>!/^https:\/\//i.test(u)))return RP.toast("Use HTTPS image URLs",true);if($("f_eta").value==="custom"&&!rec.delivery_minutes)return RP.toast("Enter custom delivery minutes",true);$("pSave").disabled = true;
     let res, pid = editing && editing.id;
     if (editing) res = await db.from("products").update(rec).eq("id", pid);
     else { res = await db.from("products").insert(rec).select("id").single(); if (!res.error) pid = res.data.id; }
-    if (!res.error) res = await db.from("product_costs").upsert({ product_id: pid, cost: num($("f_cost").value) ?? 0 });
+    if (!res.error && $("f_cost").value!=="") res = await db.from("product_costs").upsert({ product_id: pid, cost: num($("f_cost").value) ?? 0 });
     $("pSave").disabled = false;
     if (res.error) return RP.toast(res.error.message.includes("duplicate") ? "SKU or barcode already exists" : res.error.message, true);
     $("dlgProduct").close(); RP.toast("Saved"); load(true);
@@ -214,7 +222,7 @@ RP.mountAdmin("products", "Products", async (el) => {
   // ---- categories dialog
   function drawCats() {
     $("catList").innerHTML = cats.map(c => `<div class="row between"><span>${esc(c.name)} ${c.active ? "" : '<span class="badge bad">Hidden</span>'}</span>
-      <span class="row"><button class="btn ghost" data-img="${c.id}" style="min-height:34px">${c.image_url ? "Change image" : "Add image"}</button><button class="btn ghost" data-ren="${c.id}" style="min-height:34px">Rename</button>
+      <span class="row"><button class="btn ghost" data-img="${c.id}" style="min-height:34px">${c.image_url ? "Change image" : "Add image"}</button><button class="btn ghost" data-sort="${c.id}">Order</button><button class="btn ghost" data-ren="${c.id}" style="min-height:34px">Rename</button>
       <button class="btn ghost" data-tog="${c.id}" style="min-height:34px">${c.active ? "Hide" : "Show"}</button></span></div>`).join("") || '<p class="muted">No categories yet.</p>';
   }
   $("btnCats").onclick = () => { drawCats(); $("dlgCats").showModal(); };
@@ -226,7 +234,7 @@ RP.mountAdmin("products", "Products", async (el) => {
     $("c_name").value = ""; await loadMeta(); drawCats();
   };
   $("catList").onclick = async e => {
-    const r = e.target.closest("[data-ren]"), g = e.target.closest("[data-tog]"), im = e.target.closest("[data-img]");
+    const so=e.target.closest("[data-sort]");if(so){const c=cats.find(x=>x.id===so.dataset.sort),n=prompt("Category display order (lower first)",c.sort);if(n!==null&&Number.isInteger(Number(n))){const r=await db.from("categories").update({sort:Number(n)}).eq("id",c.id);if(r.error)RP.toast(r.error.message,true);}await loadMeta();drawCats();return;}const r = e.target.closest("[data-ren]"), g = e.target.closest("[data-tog]"), im = e.target.closest("[data-img]");
     if (im) {
       const c = cats.find(x => x.id === im.dataset.img), u = prompt("Category image link (https://, square image looks best). Leave empty to remove.", c.image_url || "");
       if (u !== null) {
