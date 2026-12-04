@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Salesman · RealPOS</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/styles.css">
+<style>
+  .topbar .logo,.topbar .btn{white-space:nowrap}
+  @media(max-width:640px){#who{display:none}.topbar .container{gap:8px}}
+  .pos{display:grid;gap:12px;padding-bottom:90px}
+  @media(min-width:900px){.pos{grid-template-columns:1.2fr 1fr;align-items:start;padding-bottom:16px}.cartcard{position:sticky;top:72px}}
+  .plist{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+  .pitem{border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--surface);text-align:left;cursor:pointer;font:inherit;color:inherit}
+  .pitem:hover{border-color:var(--brand)}
+  .pitem[disabled]{opacity:.45;cursor:not-allowed}
+  .pitem b{display:block;font-size:.9rem;line-height:1.3}
+  .qty{display:flex;align-items:center;gap:6px}
+  .qty button{width:34px;height:34px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--text);font-size:1.1rem;cursor:pointer}
+  .qty input{width:52px;min-height:34px;text-align:center;padding:4px}
+  .line{display:grid;grid-template-columns:1fr auto;gap:6px;padding:8px 0;border-bottom:1px solid var(--line)}
+  .totals div{display:flex;justify-content:space-between;padding:3px 0}
+  .totals .grand{font-size:1.25rem;font-weight:800;border-top:1px solid var(--line);margin-top:6px;padding-top:8px}
+  .pay{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+  .pay button{min-height:42px;border:1px solid var(--line);background:var(--surface);color:var(--text);border-radius:10px;font:inherit;font-weight:600;cursor:pointer}
+  .pay button.on{background:var(--brand);color:#fff;border-color:var(--brand)}
+  .chargebar{position:fixed;left:0;right:0;bottom:0;z-index:25;background:var(--surface);border-top:1px solid var(--line);padding:10px 16px}
+  @media(min-width:900px){.chargebar{position:static;border:0;padding:0;background:none}}
+  dialog{border:0;border-radius:var(--r);padding:20px;width:min(520px,94vw);background:var(--surface);color:var(--text)}
+  dialog::backdrop{background:rgba(0,0,0,.45)}
+  /* Bill */
+  #printRoot{display:none}
+  .bill{font:13px/1.45 var(--font);color:#000;background:#fff;max-width:760px;margin:0 auto;padding:16px}
+  .bill h2{margin:0;text-align:center}.bill .c{text-align:center}
+  .bill table{font-size:12px}.bill th,.bill td{padding:5px 6px;border-bottom:1px solid #ddd;white-space:normal}
+  .bill th{background:#f3f4f6;color:#000}
+  .bill .r{text-align:right}
+  @media print{
+    body>*:not(#printRoot){display:none!important}
+    #printRoot{display:block!important}
+    @page{margin:10mm}
+  }
+</style>
+<link rel="stylesheet" href="css/upgrade.css">
+</head>
+<body class="erp">
+<header class="topbar">
+  <div class="container">
+    <a class="logo" href="salesman.html">Real<b>POS</b> · Sales workspace</a>
+    <div class="row">
+      <a id="adminLink" class="btn ghost hidden" href="admin/index.html" style="min-height:36px;padding:0 12px">Admin</a>
+      <span id="who" class="badge"></span>
+      <a id="out" class="btn ghost" href="#" style="min-height:36px;padding:0 12px">Sign out</a>
+    </div>
+  </div>
+</header>
+
+<main class="container" style="padding-top:12px">
+  <div class="pos">
+    <section class="stack">
+      <div class="card stack">
+        <div class="row"><select id="outlet" style="max-width:220px"></select>
+          <input id="q" type="search" placeholder="Search or scan barcode, press Enter" autofocus></div>
+        <div id="plist" class="plist"></div>
+      </div>
+    </section>
+
+    <section class="stack cartcard">
+      <div class="card stack">
+        <div class="row between"><h2 style="margin:0">Bill</h2><button class="btn ghost" id="clear" type="button" style="min-height:34px">Clear</button></div>
+        <div id="cust" class="row between">
+          <div><b id="custName">Select sales customer</b><div class="muted" id="custSub"></div></div>
+          <button class="btn ghost" id="pickCust" type="button" style="min-height:34px">Customer</button>
+        </div>
+        <div id="lines"><p class="muted">Cart is empty. Tap a product to add it.</p></div>
+        <div class="totals">
+          <div><span>Subtotal</span><span id="tSub">₹0.00</span></div>
+          <div id="discRow" class="hidden"><span>Discount (₹)</span><input id="disc" type="number" min="0" step="0.01" value="0" style="width:110px;min-height:34px;padding:4px 8px;text-align:right"></div>
+          <div class="grand"><span>Total</span><span id="tTot">₹0.00</span></div>
+        </div>
+        <div class="pay" id="pay">
+          <button type="button" data-m="cash" class="on">Cash</button>
+          <button type="button" data-m="upi">UPI</button>
+          <button type="button" data-m="card">Card</button>
+          <button type="button" data-m="credit">Credit</button>
+        </div>
+        <div id="creditRow" class="hidden"><label>Credit days</label><input id="creditDays" type="number" min="1" max="365" value="15"></div>
+        <div class="chargebar"><button class="btn block" id="charge" type="button" style="min-height:50px;font-size:1.05rem">Submit sale · ₹0.00</button></div>
+      </div>
+    </section>
+  </div>
+</main>
+
+<!-- Customer dialog -->
+<dialog id="dlgCust">
+  <div class="stack">
+    <h2>Customer</h2>
+    <input id="cq" type="search" placeholder="Search by name or phone">
+    <div id="clist" class="stack"></div>
+    <hr style="border:0;border-top:1px solid var(--line);width:100%">
+    <form id="formCust" class="stack">
+      <h3>New customer</h3>
+      <div class="row"><input id="n_name" placeholder="Name" required maxlength="120"><input id="n_phone" placeholder="Phone" inputmode="tel" maxlength="15"></div>
+      <div class="row"><select id="n_kind"><option value="URD">Unregistered (URD)</option><option value="RD">Registered (RD, GST)</option></select>
+        <input id="n_state" placeholder="State" value="Maharashtra"></div>
+      <input id="n_gstin" class="hidden" placeholder="GSTIN" maxlength="15" style="text-transform:uppercase">
+      <input id="n_addr" placeholder="Address (optional)" maxlength="200">
+      <div class="row between"><button type="button" class="btn ghost" id="cClose">Close</button><button class="btn" type="submit">Save &amp; select</button></div>
+    </form>
+  </div>
+</dialog>
+
+<!-- Bill dialog -->
+<dialog id="dlgBill" style="width:min(800px,96vw)">
+  <div id="billPreview"></div>
+  <div class="row between" style="margin-top:12px">
+    <button class="btn ghost" id="newSale" type="button">New sale</button>
+    <button class="btn" id="printBill" type="button">Print / Save PDF</button>
+  </div>
+</dialog>
+<div id="printRoot"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.52.0"></script>
+<script src="js/config.js"></script>
+<script src="js/app.js"></script><script src="js/upgrade.js"></script>
+<script src="js/bill.js"></script>
+<script>
+(async () => {
+  const p = await RP.guard(["salesman"]);
+  if (!p) return;
+  const db = RP.db, esc = RP.esc, $ = id => document.getElementById(id), cfg = RP.cfg;
+  const isAdmin = p.role === "admin";
+  if(isAdmin){location.replace("pos.html");return;}
+  $("who").textContent = p.full_name || p.email;
+  $("out").onclick = e => { e.preventDefault(); RP.signOut(); };
+  if (isAdmin) { $("adminLink").classList.remove("hidden"); $("discRow").classList.remove("hidden"); }
+
+  let outlets = [], outletId = null, cart = new Map(), customer = null, mode = "cash", results = [], busy = false;
+
+  // ---------- Outlets ----------
+  const o = await db.from("outlets").select("*").eq("active", true).order("created_at");
+  outlets = o.data || [];
+  outletId = (!isAdmin && p.outlet_id) || (outlets[0] && outlets[0].id);
+  $("outlet").innerHTML = outlets.map(x => `<option value="${x.id}" ${x.id === outletId ? "selected" : ""}>${esc(x.name)}</option>`).join("");
+  if (!isAdmin && p.outlet_id) $("outlet").disabled = true;
+  $("outlet").onchange = e => { outletId = e.target.value; cart.clear(); drawCart(); search(); };
+
+  // ---------- Product search ----------
+  const stockOf = pr => (pr.stock || []).find(s => s.outlet_id === outletId)?.qty || 0;
+  async function search() {
+    const s = $("q").value.replace(/[,()%*]/g, " ").trim();
+    let query = db.from("products").select("id,name,sku,barcode,price,pos_price,salesman_price,gst_rate,hsn,stock(qty,outlet_id)").eq("active", true).order("name").limit(24);
+    if (s) query = query.or(`name.ilike.%${s}%,sku.ilike.%${s}%,barcode.ilike.%${s}%`);
+    const { data, error } = await query;
+    if (error) return RP.toast(error.message, true);
+    results = (data || []).map(x=>({...x,price:isAdmin?(x.pos_price??x.price):(x.salesman_price??x.price)}));
+    $("plist").innerHTML = results.map(r => { const q = stockOf(r); return `<button class="pitem" data-id="${r.id}" ${q <= 0 ? "disabled" : ""}>
+      <b>${esc(r.name)}</b><span>${RP.inr(r.price)}</span><div class="muted" style="font-size:.78rem">${q > 0 ? q + " in stock" : "Out of stock"}</div></button>`; }).join("")
+      || `<p class="muted">No products found.</p>`;
+    return results;
+  }
+  let t; $("q").oninput = () => { clearTimeout(t); t = setTimeout(search, 250); };
+  $("q").onkeydown = async e => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    clearTimeout(t);
+    const s = $("q").value.trim(), r = await search();
+    const hit = r.find(x => x.barcode === s || x.sku === s) || (r.length === 1 ? r[0] : null);
+    if (hit) { add(hit); $("q").value = ""; search(); }
+  };
+  $("plist").onclick = e => { const b = e.target.closest("[data-id]"); if (b) add(results.find(r => r.id === b.dataset.id)); };
+
+  // ---------- Cart ----------
+  function add(pr) {
+    if (!pr) return;
+    const cur = cart.get(pr.id), max = stockOf(pr);
+    if (max <= 0) return RP.toast("Out of stock", true);
+    const q = (cur ? cur.qty : 0) + 1;
+    if (q > max) return RP.toast("Only " + max + " in stock", true);
+    cart.set(pr.id, { pr, qty: q });
+    drawCart();
+  }
+  const totals = () => {
+    let sub = 0; cart.forEach(c => (sub += c.pr.price * c.qty));
+    let d = isAdmin ? Math.max(0, Number($("disc").value) || 0) : 0;
+    d = Math.min(d, sub);
+    return { sub, d, tot: sub - d };
+  };
+  function drawCart() {
+    const rows = [...cart.values()];
+    $("lines").innerHTML = rows.length ? rows.map(c => `<div class="line"><div><b>${esc(c.pr.name)}</b>
+      <div class="muted">${RP.inr(c.pr.price)} × ${c.qty} = ${RP.inr(c.pr.price * c.qty)}</div></div>
+      <div class="qty"><button data-d="-1" data-id="${c.pr.id}" aria-label="Decrease">−</button>
+      <input value="${c.qty}" data-q="${c.pr.id}" inputmode="numeric" aria-label="Quantity">
+      <button data-d="1" data-id="${c.pr.id}" aria-label="Increase">+</button></div></div>`).join("")
+      : `<p class="muted">Cart is empty. Tap a product to add it.</p>`;
+    const T = totals();
+    $("tSub").textContent = RP.inr(T.sub); $("tTot").textContent = RP.inr(T.tot);
+    $("charge").textContent = "Charge " + RP.inr(T.tot);
+  }
+  $("lines").onclick = e => {
+    const b = e.target.closest("[data-d]"); if (!b) return;
+    const c = cart.get(b.dataset.id), q = c.qty + Number(b.dataset.d);
+    if (q <= 0) cart.delete(b.dataset.id);
+    else if (q > stockOf(c.pr)) return RP.toast("Only " + stockOf(c.pr) + " in stock", true);
+    else c.qty = q;
+    drawCart();
+  };
+  $("lines").onchange = e => {
+    const id = e.target.dataset.q; if (!id) return;
+    const c = cart.get(id), q = Math.floor(Number(e.target.value));
+    if (!(q > 0)) cart.delete(id);
+    else if (q > stockOf(c.pr)) { RP.toast("Only " + stockOf(c.pr) + " in stock", true); }
+    else c.qty = q;
+    drawCart();
+  };
+  $("disc").oninput = drawCart;
+  $("clear").onclick = () => { cart.clear(); $("disc").value = 0; drawCart(); };
+
+  // ---------- Payment ----------
+  $("pay").onclick = e => {
+    const b = e.target.closest("[data-m]"); if (!b) return;
+    mode = b.dataset.m;
+    [...$("pay").children].forEach(x => x.classList.toggle("on", x === b));
+    $("creditRow").classList.toggle("hidden", mode !== "credit");
+  };
+
+  // ---------- Customer ----------
+  function setCustomer(c) {
+    customer = c;
+    $("custName").textContent = c ? c.name : "Select sales customer";
+    $("custSub").textContent = c ? [c.phone, c.kind === "RD" ? "GSTIN " + c.gstin : "URD"].filter(Boolean).join(" · ") : "";
+  }
+  async function findCust() {
+    const s = $("cq").value.replace(/[,()%*]/g, " ").trim();
+    let q = db.from("customers").select("*").eq("archived",false).order("created_at", { ascending: false }).limit(8);
+    if (s) q = q.or(`name.ilike.%${s}%,phone.ilike.%${s}%`);
+    const { data } = await q;
+    $("clist").innerHTML = (data || []).map(c => `<button class="pitem" data-c='${esc(JSON.stringify(c))}'><b>${esc(c.name)}</b>
+      <span class="muted">${esc(c.phone || "")} · ${c.kind}</span></button>`).join("") || `<p class="muted">No customers found.</p>`;
+  }
+  $("pickCust").onclick = () => { $("dlgCust").showModal(); findCust(); };
+  $("cClose").onclick = () => $("dlgCust").close();
+  let ct; $("cq").oninput = () => { clearTimeout(ct); ct = setTimeout(findCust, 250); };
+  $("clist").onclick = e => { const b = e.target.closest("[data-c]"); if (b) { setCustomer(JSON.parse(b.dataset.c)); $("dlgCust").close(); } };
+  $("n_kind").onchange = e => { $("n_gstin").classList.toggle("hidden", e.target.value !== "RD"); $("n_gstin").required = e.target.value === "RD"; };
+  $("formCust").onsubmit = async e => {
+    e.preventDefault();
+    const rec = { name: $("n_name").value.trim(), phone: $("n_phone").value.trim() || null, kind: $("n_kind").value,
+      state: $("n_state").value.trim() || cfg.SHOP_STATE, address: $("n_addr").value.trim() || null,
+      gstin: $("n_kind").value === "RD" ? $("n_gstin").value.trim().toUpperCase() : null };
+    if (rec.kind === "RD" && !/^[0-9]{2}[A-Z0-9]{13}$/.test(rec.gstin || "")) return RP.toast("Enter a valid 15-character GSTIN", true);
+    const { data, error } = await db.from("customers").insert(rec).select().single();
+    if (error) return RP.toast(error.message, true);
+    setCustomer(data); e.target.reset(); $("dlgCust").close();
+  };
+
+  // ---------- Charge ----------
+  $("charge").onclick = async () => {
+    if (busy) return;
+    if (!cart.size) return RP.toast("Cart is empty", true);
+    if (mode === "credit" && !customer) return RP.toast("Select a customer for credit sales", true);
+    const T = totals();
+    busy = true; $("charge").disabled = true;
+    const { data: id, error } = await db.rpc("place_order", {
+      p_outlet: outletId, p_customer: customer ? customer.id : null, p_source: isAdmin ? "pos" : "salesman",
+      p_payment: mode, p_credit_days: mode === "credit" ? parseInt($("creditDays").value, 10) || 15 : null,
+      p_discount: T.d, p_items: [...cart.values()].map(c => ({ product_id: c.pr.id, qty: c.qty }))
+    });
+    busy = false; $("charge").disabled = false;
+    if (error) { RP.toast(error.message, true); return search(); }
+    const { data: ord, error: e2 } = await db.from("orders").select("*, order_items(*), customers(*)").eq("id", id).single();
+    if (e2) { RP.toast("Sale saved, but the bill could not be loaded", true); return resetSale(); }
+    showBill(ord);
+  };
+
+  // ---------- Bill ----------
+  function showBill(o) {
+    const html = RP.billHTML(o, outlets);
+    $("billPreview").innerHTML = html; $("printRoot").innerHTML = html;
+    $("dlgBill").showModal();
+  }
+  $("printBill").onclick = () => window.print();
+  function resetSale() { cart.clear(); $("disc").value = 0; setCustomer(null); mode = "cash"; [...$("pay").children].forEach((x, i) => x.classList.toggle("on", i === 0)); $("creditRow").classList.add("hidden"); drawCart(); search(); }
+  $("newSale").onclick = () => { $("dlgBill").close(); resetSale(); $("q").focus(); };
+
+  drawCart(); search();
+})();
+</script>
+</body>
+</html>
