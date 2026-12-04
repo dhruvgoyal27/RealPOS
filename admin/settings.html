@@ -16,12 +16,13 @@
   .savebar{position:sticky;bottom:64px;z-index:15;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;display:flex;justify-content:space-between;align-items:center;box-shadow:var(--shadow)}
   @media(min-width:900px){.savebar{bottom:12px}}
 </style>
+<link rel="stylesheet" href="../css/upgrade.css">
 </head>
 <body class="erp">
 <div id="root"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.52.0"></script>
 <script src="../js/config.js"></script>
-<script src="../js/app.js"></script>
+<script src="../js/app.js"></script><script src="../js/upgrade.js"></script>
 <script src="../js/shell.js"></script>
 <script>
 RP.mountAdmin("settings", "Settings", async el => {
