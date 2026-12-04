@@ -1,12 +1,12 @@
 // RealPOS service worker: fast repeat loads and an offline fallback for the app shell.
 // Only same-site files and the pinned Supabase library are cached. API calls and payments are never touched.
-const CACHE = "realpos-v3";
+const CACHE = "realpos-v4";
 const CDN = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.52.0";
 
 self.addEventListener("install", e => {
   e.waitUntil(
     caches.open(CACHE)
-      .then(c => Promise.all(["./", "index.html", "login.html", "pos.html", "css/styles.css", "css/store.css", "js/carousel.js", "js/app.js", "js/bill.js", "js/pay.js", "manifest.webmanifest"]
+      .then(c => Promise.all(["./", "index.html", "login.html", "pos.html", "account.html", "reset.html", "salesman.html", "css/upgrade.css", "js/upgrade.js", "js/account.js", "css/styles.css", "css/store.css", "js/carousel.js", "js/app.js", "js/bill.js", "js/pay.js", "manifest.webmanifest"]
         .map(u => c.add(u).catch(() => {}))))
       .then(() => self.skipWaiting())
   );
