@@ -1557,3 +1557,32 @@ revoke execute on function o_date(timestamptz) from public, anon;
 grant execute on function o_date(timestamptz) to authenticated;
 grant select on all tables in schema public to anon, authenticated;
 grant insert, update, delete on all tables in schema public to authenticated;
+
+
+-- =====================================================================
+-- Customers list for the admin Customers page: orders and spend per customer, searchable, paged
+-- =====================================================================
+drop function if exists admin_customers(text,int,int);
+create or replace function admin_customers(p_search text default null, p_limit int default 50, p_offset int default 0)
+returns table (id uuid, name text, phone text, address text, orders bigint, spent numeric, last_order timestamptz, total_count bigint)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not is_admin() then raise exception 'Admin only'; end if;
+  return query
+  with c as (
+    select cu.id, cu.name, cu.phone, cu.address,
+           (select count(*) from orders o where o.customer_id = cu.id and o.status <> 'cancelled') as n,
+           (select coalesce(sum(o.total + o.delivery_charge), 0) from orders o where o.customer_id = cu.id and o.status <> 'cancelled') as s,
+           (select max(o.created_at) from orders o where o.customer_id = cu.id and o.status <> 'cancelled') as last_o
+    from customers cu
+    where p_search is null or cu.name ilike '%' || trim(p_search) || '%' or coalesce(cu.phone, '') ilike '%' || trim(p_search) || '%'
+  )
+  select c.id, c.name, c.phone, c.address, c.n, c.s, c.last_o, count(*) over ()
+  from c order by c.last_o desc nulls last, c.name
+  limit greatest(1, least(coalesce(p_limit, 50), 200)) offset greatest(0, coalesce(p_offset, 0));
+end $$;
+revoke execute on function admin_customers(text,int,int) from public, anon;
+grant execute on function admin_customers(text,int,int) to authenticated;
+
+-- make Supabase's API pick up new and changed functions immediately
+notify pgrst, 'reload schema';
