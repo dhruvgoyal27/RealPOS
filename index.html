@@ -10,6 +10,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/styles.css">
 <link rel="stylesheet" href="css/store.css">
+<link rel="stylesheet" href="css/upgrade.css">
 </head>
 <body class="store">
 <div id="announce" class="announce hidden"></div>
@@ -18,7 +19,7 @@
   <div class="hdr-main">
     <div class="brand"><a class="logo" href="index.html" id="logo">Real<b>POS</b></a><div class="eta" id="eta"></div></div>
     <div class="actions">
-      <a id="acct" class="hbtn" href="login.html" aria-label="Account"><span data-ic="user"></span><span class="lbl" id="acctT">Sign in</span></a>
+      <a class="hbtn desktop-action" href="#again">Order again</a><a class="hbtn desktop-action" href="#wishlist" aria-label="Wishlist">♡</a><a id="acct" class="hbtn" href="login.html" aria-label="Account"><span data-ic="user"></span><span class="lbl" id="acctT">Sign in</span></a>
       <button id="cartBtn" class="hbtn cartbtn" type="button" aria-label="Open cart"><span data-ic="cart"></span><span class="lbl" id="cartTxt">My cart</span><span class="n zero" id="cartN">0</span></button>
     </div>
     <div class="search"><span data-ic="search"></span><input id="q" type="search" placeholder="Search for products" aria-label="Search products" autocomplete="off"></div>
@@ -89,7 +90,7 @@
 <nav class="bnav" aria-label="Main">
   <a id="nHome" href="#" class="on"><span data-ic="home"></span>Home</a>
   <a id="nCats" href="#cats"><span data-ic="grid"></span>Categories</a>
-  <a id="nOrders" href="my-orders.html"><span data-ic="again"></span>Order again</a>
+  <a id="nOrders" href="#again"><span data-ic="again"></span>Order again</a>
   <a id="nAcct" href="login.html"><span data-ic="user"></span><span id="nAcctT">Account</span></a>
 </nav>
 <a id="wa" class="wa hidden" href="#" target="_blank" rel="noopener" aria-label="Chat on WhatsApp"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm5.2 14.1c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.3-.7-2.8-1.2-4.6-4-4.7-4.2-.1-.2-1.1-1.5-1.1-2.8s.7-2 1-2.3c.2-.2.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 2c.1.2.1.4 0 .5l-.4.6c-.1.1-.3.3-.1.6.2.3.8 1.3 1.7 2.1 1.2 1 2.1 1.3 2.4 1.5.3.1.5.1.6-.1l.9-1.1c.2-.2.4-.2.6-.1l1.9.9c.3.1.5.2.5.3.1.1.1.6-.1 1.1z"/></svg></a>
@@ -103,7 +104,7 @@
   <div class="dbody">
     <div id="shipBox" class="ship hidden"></div>
     <div class="box" id="cartLines"></div>
-    <div class="box cpn" id="cpnBox"></div>
+    <div class="box cpn" id="cpnBox"></div><div id="recommendations"></div>
   </div>
   <div class="dfoot">
     <div class="sum" id="cartSum"></div>
@@ -119,11 +120,11 @@
     <div class="co-h">Your details</div>
     <div><label for="co_name">Full name</label><input id="co_name" required maxlength="100" autocomplete="name"></div>
     <div><label for="co_phone">Mobile number</label><input id="co_phone" required inputmode="numeric" pattern="[0-9]{10}" maxlength="10" placeholder="10-digit number" autocomplete="tel-national"></div>
-    <div id="addrBox" class="stack">
+    <div id="addrBox" class="stack"><div><label>Saved delivery address</label><select id="savedAddress"><option value="">Enter a different address / order for someone else</option></select><a href="account.html#addresses">Manage map-marked addresses</a></div>
       <div><label for="co_addr">Delivery address</label><textarea id="co_addr" rows="3" maxlength="300" autocomplete="street-address"></textarea></div>
       <div><label for="co_pin">Pincode</label><input id="co_pin" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="postal-code"></div>
     </div>
-    <div><label for="co_note">Note (optional)</label><input id="co_note" maxlength="150"></div>
+    <div><label><input id="gstInvoice" type="checkbox" style="width:auto;min-height:0"> Use my saved GST details for invoice</label></div><div><label for="co_note">Note (optional)</label><input id="co_note" maxlength="150"></div>
     <div class="co-h">Payment</div>
     <div><div class="radios" id="payBox"></div><div class="muted" id="payHint" style="font-size:.85rem;margin-top:8px"></div></div>
     <div class="sum" id="coSum"></div>
@@ -140,7 +141,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.52.0"></script>
 <script src="js/config.js"></script>
 <script src="js/app.js"></script>
-<script src="js/pay.js"></script>
+<script src="js/pay.js"></script><script src="js/upgrade.js"></script>
 <script src="js/carousel.js"></script>
 <script>
 (async () => {
@@ -170,6 +171,7 @@
   await RP.settingsReady;
   const S = Object.assign({ shop_name: "RealPOS", announcement: "", delivery_charge: 50, free_delivery_above: 1000, min_order: 0, delivery_pincodes: [],
     hero_title: "", hero_subtitle: "", footer_text: "", whatsapp: "", logo_url: "", cod_enabled: true, razorpay_enabled: false, banner_interval: 5, delivery_eta: "" }, RP.settings);
+  document.body.classList.toggle("compact-store",S.store_card_density==="compact");
   const FREE = Number(S.free_delivery_above) || 0;
   document.title = S.shop_name + " · Shop";
   const safeUrl = u => /^(https:\/\/|[a-z0-9\-_\/]+\.html(\?[^\s"'<>]*)?$|#)/i.test(u || "") ? u : "";
@@ -211,16 +213,20 @@
   // ---------- account ----------
   const prof = await RP.profile();
   if (prof) {
-    const home = prof.role === "customer" ? "my-orders.html" : RP.home(prof.role);
-    $("acctT").textContent = prof.role === "customer" ? "My orders" : "Workspace"; $("acct").href = home;
+    const home = prof.role === "customer" ? "account.html" : RP.home(prof.role);
+    $("acctT").textContent = prof.role === "customer" ? "Account" : "Workspace"; $("acct").href = home;
     $("nAcct").href = home; $("nAcctT").textContent = prof.role === "customer" ? "Account" : "Workspace";
-  } else $("nOrders").href = "login.html?next=my-orders.html";
+  } else $("nOrders").href = "login.html?next=index.html";
 
   // ---------- cart + coupon state (localStorage) ----------
   let cart = {}; try { cart = JSON.parse(localStorage.getItem("rp_cart") || "{}") || {}; } catch (e) {}
   let savedCode = ""; try { savedCode = localStorage.getItem("rp_coupon") || ""; } catch (e) {}
   let coupon = null, couponMsg = "", offers = [];
   const stock = {}, P = new Map();
+  const wishlist = new Set();
+  if(prof?.role==='customer') { const w=await db.from('wishlists').select('product_id').eq('user_id',prof.id); (w.data||[]).forEach(x=>wishlist.add(x.product_id)); }
+  const heart=p=>`<button class="wish" type="button" aria-label="${wishlist.has(p.id)?'Remove from':'Add to'} wishlist" data-wish="${p.id}">${wishlist.has(p.id)?'♥':'♡'}</button>`;
+  document.addEventListener('click',async e=>{const b=e.target.closest('[data-wish]');if(!b)return;if(!prof||prof.role!=='customer'){location.href='login.html?next=index.html';return;}const id=b.dataset.wish;b.disabled=true;const r=wishlist.has(id)?await db.from('wishlists').delete().eq('user_id',prof.id).eq('product_id',id):await db.from('wishlists').insert({user_id:prof.id,product_id:id});b.disabled=false;if(r.error)return RP.toast(r.error.message,true);wishlist.has(id)?wishlist.delete(id):wishlist.add(id);document.querySelectorAll(`[data-wish="${id}"]`).forEach(el=>{el.textContent=wishlist.has(id)?'♥':'♡';el.setAttribute('aria-label',wishlist.has(id)?'Remove from wishlist':'Add to wishlist');});if(route.special==='wishlist')loadList(true);});
   const saveCart = () => { try { localStorage.setItem("rp_cart", JSON.stringify(cart)); } catch (e) {} drawBadge(); };
   const saveCoupon = () => { try { coupon ? localStorage.setItem("rp_coupon", coupon.code) : localStorage.removeItem("rp_coupon"); } catch (e) {} };
   const count = () => Object.values(cart).reduce((a, c) => a + c.qty, 0);
@@ -258,7 +264,7 @@
   }, 350); };
 
   // ---------- products ----------
-  let COLS = "id,name,description,price,mrp,image_url,category_id,unit";
+  let COLS = "id,name,description,price,mrp,image_url,category_id,unit,brand,manufacturer,image_urls,delivery_minutes,return_days,exchange_days,replacement_days,recommended_ids";
   async function fetchP(mod, withCount) {
     for (let t = 0; t < 2; t++) {
       let q = db.from("products").select(COLS, withCount ? { count: "exact" } : undefined).eq("active", true).eq("show_online", true);
@@ -285,7 +291,7 @@
   }
   function card(p) {
     const cap = stock[p.id] || 0, o = off(p);
-    return `<article class="pc"><div class="im" data-open="${p.id}">${thumb(p)}</div>
+    return `<article class="pc">${heart(p)}<div class="im" data-open="${p.id}">${thumb(p)}</div>
       <div class="bd"><div class="row1">${p.unit ? `<span class="unit">${esc(p.unit)}</span>` : "<span></span>"}<span class="actbox" data-pid="${p.id}">${actHTML(p)}</span></div>
       <div class="price"><b>${money(p.price)}</b>${o ? `<s>${money(p.mrp)}</s>` : ""}</div>
       ${o ? `<div class="save">${money(o)} OFF</div>` : ""}
@@ -308,7 +314,7 @@
   const cthumb = c => c.image_url ? `<img src="${esc(c.image_url)}" alt="" loading="lazy" onerror="this.remove()">` : esc(c.name.charAt(0).toUpperCase());
   $("chips").innerHTML = `<button class="ctab on" data-c=""><span class="ci">${ic("home")}</span>All</button>` + cats.map(c => `<button class="ctab" data-c="${c.id}"><span class="ci">${cthumb(c)}</span>${esc(c.name)}</button>`).join("");
   const tiles = cats.map(c => `<a class="ct" href="#c/${c.id}"><span class="tile">${cthumb(c)}</span>${esc(c.name)}</a>`).join("");
-  $("cgrid").innerHTML = tiles; $("cgrid2").innerHTML = tiles; if (!cats.length) $("catSec").classList.add("hidden");
+  $("cgrid").innerHTML = tiles; $("cgrid2").innerHTML = tiles; if (!cats.length||S.store_show_categories===false) $("catSec").classList.add("hidden");
   $("lside").innerHTML = `<a href="#all" data-s="">All products</a>` + cats.map(c => `<a href="#c/${c.id}" data-s="${c.id}"><span class="ci">${cthumb(c)}</span>${esc(c.name)}</a>`).join("");
   $("chips").onclick = e => { const b = e.target.closest("[data-c]"); if (!b) return;
     if (b.dataset.c) location.hash = "#c/" + b.dataset.c;
@@ -326,8 +332,8 @@
     const hot = await fetchP(q => q.not("mrp", "is", null).limit(80));
     const deals = (hot.data || []).filter(p => off(p) > 0).sort((a, b) => off(b) / b.mrp - off(a) / a.mrp).slice(0, 12);
     await withStock(deals);
-    if (deals.length) html.push(rail("Hot deals", "Best prices right now", deals, "", "deals"));
-    const per = await Promise.all(cats.slice(0, 8).map(c => fetchP(q => q.eq("category_id", c.id).order("name").limit(12))));
+    if (deals.length&&S.store_show_deals!==false) html.push(rail("Hot deals", "Best prices right now", deals, "", "deals"));
+    const per = await Promise.all(cats.slice(0,Math.max(0,Math.min(30,Number(S.store_rail_limit??8)))).map(c => fetchP(q => q.eq("category_id", c.id).order("name").limit(12))));
     for (let i = 0; i < per.length; i++) { const l = await withStock((per[i] && per[i].data) || []); if (l.length) html.push(rail(cats[i].name, "", l, "#c/" + cats[i].id)); }
     $("rails").innerHTML = html.join("") || `<div class="empty"><b>No products yet</b>Please check back soon.</div>`;
   }
@@ -345,7 +351,11 @@
     if (reset) { items = []; $("grid").innerHTML = '<div class="sk"></div>'.repeat(9); $("empty").classList.add("hidden"); $("more").classList.add("hidden"); }
     const ord = sort === "price_asc" ? ["price", true] : sort === "price_desc" ? ["price", false] : ["name", true];
     const s = (route.q || "").replace(/[,()%*]/g, " ").trim(), from = items.length;
-    const r = await fetchP(q => { q = q.order(ord[0], { ascending: ord[1] }).order("name").range(from, from + PAGE - 1);
+    let specialIds=null;
+    if(route.special==='again'){ const a=await db.rpc('my_previous_products');if(a.error)return RP.toast(a.error.message,true);specialIds=(a.data||[]).map(x=>x.product_id); }
+    if(route.special==='wishlist')specialIds=[...wishlist];
+    if(specialIds&&!specialIds.length){$("grid").innerHTML='';$("empty").classList.remove('hidden');$("lCnt").textContent='0 products';return;}
+    const r = await fetchP(q => { if(specialIds)q=q.in('id',specialIds);q = q.order(ord[0], { ascending: ord[1] }).order("name").range(from, from + PAGE - 1);
       if (route.cat) q = q.eq("category_id", route.cat); if (s) q = q.or(`name.ilike.%${s}%,description.ilike.%${s}%`); return q; }, true);
     if (r.error) return RP.toast(r.error.message, true);
     const fresh = await withStock(r.data || []);
@@ -360,7 +370,7 @@
   // ---------- routing (hash based, so the phone back button works) ----------
   const parse = () => { const h = decodeURIComponent(location.hash.slice(1));
     if (h.startsWith("c/")) return { view: "list", cat: h.slice(2), q: "" }; if (h.startsWith("q=")) return { view: "list", cat: "", q: h.slice(2) };
-    if (h === "cats") return { view: "cats" }; if (h === "all") return { view: "list", cat: "", q: "" }; return { view: "home" }; };
+    if(h==="again"||h==="wishlist")return {view:"list",special:h}; if (h === "cats") return { view: "cats" }; if (h === "all") return { view: "list", cat: "", q: "" }; return { view: "home" }; };
   let homeBuilt = false;
   function apply(r, keepScroll) {
     route = r;
@@ -369,9 +379,10 @@
     const on = document.querySelector("#chips .ctab.on"); if (on && on.scrollIntoView) on.scrollIntoView({ block: "nearest", inline: "center" });
     $("nHome").classList.toggle("on", r.view === "home"); $("nCats").classList.toggle("on", r.view === "cats");
     if (r.view === "home" && !homeBuilt) { homeBuilt = true; buildHome(); }
+    if(r.special&&!prof){location.href="login.html?next=index.html";return;}
     if (r.view === "list") {
       const c = cats.find(x => x.id === r.cat);
-      $("lTitle").textContent = r.q ? `Results for “${r.q}”` : c ? c.name : "All products";
+      $("lTitle").textContent = r.special ? (r.special==="again"?"Order again":"Your wishlist") : r.q ? `Results for “${r.q}”` : c ? c.name : "All products";
       $("lside").querySelectorAll("a").forEach(a => a.classList.toggle("on", a.dataset.s === (r.cat || "") && !r.q));
       if (document.activeElement !== $("q")) $("q").value = r.q || "";
       loadList(true);
@@ -401,17 +412,22 @@
       if (count()) $("cartBtn").click(); }
   });
 
-  function openProduct(p) {
+  async function openProduct(p) {
     const cap = stock[p.id] || 0, o = off(p);
-    $("pBody").innerHTML = `<div class="pd"><div class="pimg">${p.image_url ? `<img src="${esc(p.image_url)}" alt="${esc(p.name)}" onerror="this.remove()">` : `<span style="font-size:4rem;font-weight:800;color:#c4cad4">${esc(p.name.charAt(0).toUpperCase())}</span>`}</div>
-      <div class="pinfo"><h2>${esc(p.name)}</h2>${p.unit ? `<span class="unit">${esc(p.unit)}</span>` : ""}
+    const images=[...new Set([p.image_url,...(p.image_urls||[])].filter(Boolean))];
+    $("pBody").innerHTML = `<div class="pd"><div><div class="pimg" id="mainImage">${images[0] ? `<img src="${esc(images[0])}" alt="${esc(p.name)}" onerror="this.remove()">` : `<span style="font-size:4rem;font-weight:800;color:#c4cad4">${esc(p.name.charAt(0).toUpperCase())}</span>`}</div><div class="gallery">${images.map((u,i)=>`<button type="button" data-img-index="${i}" aria-label="View image ${i+1}"><img src="${esc(u)}" alt=""></button>`).join("")}</div></div>
+      <div class="pinfo"><div class="row between"><h2>${esc(p.name)}</h2>${heart(p)}</div><div class="muted">${esc(p.brand||"")} ${esc(p.manufacturer||"")}</div>${p.unit ? `<span class="unit">${esc(p.unit)}</span>` : ""}
       <div class="price"><b>${money(p.price)}</b>${o ? `<s>${money(p.mrp)}</s><span class="badge ok">${money(o)} OFF</span>` : ""}</div>
       <div class="muted" style="font-size:.82rem;margin-top:-4px">Inclusive of all taxes</div>
       ${cap > 0 && cap <= 5 ? `<div class="low" style="color:#b54708;font-weight:700">Only ${cap} left</div>` : ""}
       ${p.description ? `<p class="desc">${esc(p.description)}</p>` : ""}
-      <div style="margin-top:auto">${cap > 0 ? `<button class="btn block" id="pAdd" style="min-height:50px">Add to cart</button>` : `<button class="btn ghost block" disabled>Out of stock</button>`}</div></div></div>`;
+      <div class="policy-box"><b>Delivery & product policies</b><div class="row"><input id="checkPin" maxlength="6" inputmode="numeric" placeholder="Enter pincode"><button class="btn ghost" id="checkEta">Check</button></div><small id="pinResult" role="status"></small><div>${[['Return',p.return_days],['Exchange',p.exchange_days],['Replacement',p.replacement_days]].map(([k,v])=>`<div>${k}: ${v?`${v} days`:'Not available'}</div>`).join('')}</div></div>
+      <div style="margin-top:auto">${cap > 0 ? `<button class="btn block" id="pAdd" style="min-height:50px">Add to cart</button>` : `<button class="btn ghost block" disabled>Out of stock</button>`}</div></div></div><div id="relatedProducts"></div>`;
     if (cap > 0) $("pAdd").onclick = () => { setQty(p, (cart[p.id]?.qty || 0) + 1); RP.toast("Added to cart"); };
-    $("dlgP").showModal();
+    if(!$('dlgP').open)$('dlgP').showModal();
+    $('pBody').querySelectorAll('[data-img-index]').forEach(b=>b.onclick=()=>{$('mainImage').querySelector('img').src=images[Number(b.dataset.imgIndex)];});
+    $('checkEta').onclick=()=>{const pin=$('checkPin').value.trim(),pins=S.delivery_pincodes||[];let text;if(!/^\d{6}$/.test(pin))text='Enter a valid 6-digit pincode';else if(pins.length&&!pins.includes(pin))text='Delivery unavailable for this pincode';else if(!cap)text='Currently out of stock';else text='Estimated delivery: '+(p.delivery_minutes?(p.delivery_minutes>=1440?Math.round(p.delivery_minutes/1440*10)/10+' days':p.delivery_minutes+' minutes'):(S.delivery_eta||'Contact store for timing'));$('pinResult').textContent=text;};
+    if(p.category_id){const r=await fetchP(q=>q.eq('category_id',p.category_id).neq('id',p.id).limit(10));const list=await withStock(r.data||[]);if($('relatedProducts')&&$('dlgP').open&&$('pBody').querySelector('h2')?.textContent===p.name&&list.length)$('relatedProducts').innerHTML=rail('Similar products','Explore more from this category',list,'');}
   }
   $("pClose").onclick = () => $("dlgP").close();
 
@@ -457,6 +473,9 @@
       <div class="g"><span>To pay</span><span>${inr(t.pay)}</span></div>` : "";
     $("ctaAmt").textContent = rows.length ? money(t.pay) : "";
     $("toCheckout").disabled = !rows.length;
+    const ids=[...new Set(rows.flatMap(([id])=>P.get(id)?.recommended_ids||[]))].filter(id=>!cart[id]);
+    const signature=ids.join(',');$('recommendations').dataset.signature=signature;$('recommendations').innerHTML='';
+    if(ids.length)fetchP(q=>q.in('id',ids).limit(12)).then(async r=>{const l=(await withStock(r.data||[])).filter(p=>stock[p.id]>0&&!cart[p.id]);if($('recommendations').dataset.signature===signature&&l.length)$('recommendations').innerHTML=rail('Complete your basket','Recommended with your items',l,'');});
   }
   $("cartBtn").onclick = async () => { $("dlgCart").showModal(); drawCart(); await refreshCart(); if (coupon || savedCode) { await applyCoupon(coupon ? coupon.code : savedCode, true); savedCode = ""; } drawCart(); [...P.keys()].forEach(repaint); };
   $("cartBar").onclick = () => $("cartBtn").click();
@@ -498,13 +517,17 @@
     if (coupon) { const code = coupon.code, ok = await applyCoupon(code, true); if (!ok) RP.toast("Coupon " + code + " cannot be used with this option", true); }
     drawCo();
   }));
+  let savedAddresses=[];
+  $('savedAddress').onchange=()=>{const a=savedAddresses.find(x=>x.id===$('savedAddress').value);if(a){$('co_name').value=a.recipient;$('co_phone').value=a.phone;$('co_addr').value=a.address;$('co_pin').value=a.pincode;}};
+  ['co_addr','co_pin'].forEach(id=>$(id).addEventListener('input',()=>$('savedAddress').value=''));
   $("toCheckout").onclick = async () => {
     if (!prof) { location.href = "login.html?next=index.html"; return; }
     if (prof.role !== "customer" && prof.role !== "admin") return RP.toast("Please use a customer account to shop", true);
     if (subtotal() < Number(S.min_order || 0)) return RP.toast("Minimum order is " + inr(S.min_order), true);
     const { data } = await db.from("customers").select("name,phone,address").eq("user_id", prof.id).limit(1);
     const c = data && data[0];
-    $("co_name").value = $("co_name").value || c?.name || prof.full_name || ""; $("co_phone").value = $("co_phone").value || c?.phone || ""; $("co_addr").value = $("co_addr").value || c?.address || "";
+    $("co_name").value = $("co_name").value || c?.name || prof.full_name || ""; $("co_phone").value = $("co_phone").value || prof.phone || c?.phone || ""; $("co_addr").value = $("co_addr").value || c?.address || "";
+    const [ar,pr]=await Promise.all([db.from('customer_addresses').select('*').eq('user_id',prof.id),db.from('customer_preferences').select('*').eq('user_id',prof.id).maybeSingle()]);savedAddresses=ar.data||[];$('savedAddress').innerHTML='<option value="">Enter a different address / order for someone else</option>'+savedAddresses.map(a=>`<option value="${a.id}">${esc(a.label)} · ${esc(a.address)}</option>`).join('');$('savedAddress').value=pr.data?.default_address||savedAddresses[0]?.id||'';$('savedAddress').onchange();$('gstInvoice').checked=!!pr.data?.gstin;
     $("dlgCart").close(); drawCo(); $("dlgCo").showModal();
   };
   $("coBack").onclick = () => { $("dlgCo").close(); $("cartBtn").click(); };
@@ -514,9 +537,9 @@
     if (ful() === "delivery" && pins.length && !pins.includes($("co_pin").value.trim())) return RP.toast("Sorry, we do not deliver to this pincode yet", true);
     const pm = payMode(); if (!pm) return RP.toast("Choose a payment method", true);
     $("coGo").disabled = true;
-    const { data: id, error } = await db.rpc("place_online_order", {
+    const { data: id, error } = await db.rpc("place_online_order_v2", {
       p_items: cartItems(), p_name: $("co_name").value.trim(), p_phone: $("co_phone").value.trim(), p_address: $("co_addr").value.trim(),
-      p_pincode: $("co_pin").value.trim(), p_fulfilment: ful(), p_payment: pm, p_note: $("co_note").value.trim(), p_coupon: coupon ? coupon.code : null
+      p_pincode: $("co_pin").value.trim(), p_fulfilment: ful(), p_payment: pm, p_note: $("co_note").value.trim(), p_coupon: coupon ? coupon.code : null, p_address_id: $("savedAddress").value||null,p_gst:$("gstInvoice").checked
     });
     $("coGo").disabled = false;
     if (error) {
