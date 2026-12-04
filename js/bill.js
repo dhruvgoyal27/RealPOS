@@ -13,14 +13,14 @@
   function billHTML(o, outlets) {
     const cfg = RP.cfg, esc = RP.esc;
     const dc = Number(o.delivery_charge || 0), payable = Number(o.total) + dc;
-    const cu = o.customers, outlet = outlets.find(x => x.id === o.outlet_id);
+    const cu = o.invoice_gstin ? {name:o.invoice_name,gstin:o.invoice_gstin,state:o.invoice_state,kind:"RD",phone:o.delivery_phone} : o.customers, outlet = outlets.find(x => x.id === o.outlet_id);
     const intra = !cu || !cu.state || cu.state.trim().toLowerCase() === cfg.SHOP_STATE.toLowerCase();
     const ratio = Number(o.subtotal) ? Number(o.total) / Number(o.subtotal) : 1;
     let taxable = 0, tax = 0;
     const lines = o.order_items.map((it, i) => {
       const net = it.line_total * ratio, base = net / (1 + it.gst_rate / 100), gst = net - base;
       taxable += base; tax += gst;
-      return `<tr><td>${i + 1}</td><td>${esc(it.name)}</td><td class="r">${it.qty}</td><td class="r">${it.price.toFixed(2)}</td>
+      return `<tr><td>${i + 1}</td><td>${esc(it.name)}</td><td class="r">${it.qty}</td><td class="r">${Number(it.price).toFixed(2)}</td>
         <td class="r">${it.gst_rate}%</td><td class="r">${net.toFixed(2)}</td></tr>`;
     }).join("");
     const gstRows = intra
