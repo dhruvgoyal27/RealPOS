@@ -15,6 +15,7 @@
   .tabs2 button.on{background:var(--brand);color:#fff;border-color:var(--brand)}
   dialog{width:min(420px,94vw)}
 </style>
+<link rel="stylesheet" href="css/upgrade.css">
 </head>
 <body class="erp">
 <header class="topbar">
@@ -40,7 +41,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.52.0"></script>
 <script src="js/config.js"></script>
-<script src="js/app.js"></script>
+<script src="js/app.js"></script><script src="js/upgrade.js"></script>
 <script>
 (async () => {
   const p = await RP.guard(["delivery"]);
@@ -51,7 +52,7 @@
   let tab = "todo", orders = [], failFor = null;
 
   async function load() {
-    const cols = "*, order_items(name,qty)";
+    const cols = "*, order_items(id,name,qty,delivered_qty)";
     const q = db.from("orders").select(cols).eq("assigned_to", p.id);
     const r = tab === "todo" ? await q.in("status", ["packed", "out_for_delivery"]).order("assigned_at", { ascending: true }).limit(60)
                              : await q.in("status", ["delivered", "failed"]).order("delivered_at", { ascending: false, nullsFirst: false }).limit(40);
@@ -63,7 +64,7 @@
   function draw() {
     $("list").innerHTML = orders.map(o => {
       const pay = Number(o.total) + Number(o.delivery_charge || 0), phone = (o.delivery_phone || "").replace(/\D/g, "");
-      const map = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent((o.delivery_address || "") + " " + (o.delivery_pincode || ""));
+      const map = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(o.delivery_lat!=null?`${o.delivery_lat},${o.delivery_lng}`:(o.delivery_address || "") + " " + (o.delivery_pincode || ""));
       let btns = "";
       if (o.status === "packed") btns = `<button class="btn big block" data-act="out_for_delivery" data-id="${o.id}">Start delivery</button>`;
       if (o.status === "out_for_delivery") btns = `<button class="btn big block" data-act="delivered" data-id="${o.id}" data-pay="${pay}">Delivered${o.payment_mode === "cod" ? " · cash collected" : ""}</button>
@@ -74,11 +75,11 @@
         <div><b>${esc(o.delivery_name || "Customer")}</b></div>
         <div>${esc(o.delivery_address || "")}${o.delivery_pincode ? " - " + esc(o.delivery_pincode) : ""}</div>
         <div class="row" style="flex-wrap:wrap">${phone ? `<a class="btn ghost" href="tel:${phone}" style="min-height:40px">Call ${esc(phone)}</a>` : ""}<a class="btn ghost" href="${map}" target="_blank" rel="noopener" style="min-height:40px">Open map</a></div>
-        <div class="muted" style="font-size:.88rem">${(o.order_items || []).map(i => esc(i.name) + " ×" + i.qty).join(", ")}</div>
+        <div class="muted" style="font-size:.88rem">${(o.order_items || []).map(i => esc(i.name) + " ×" + i.qty + (i.delivered_qty && i.delivered_qty<i.qty ? " ("+i.delivered_qty+" delivered)" : "")).join(", ")}</div>
         ${o.note ? `<div class="muted">Note: ${esc(o.note)}</div>` : ""}
         ${o.status === "failed" ? `<div class="muted">Reason: ${esc(o.fail_reason || "")}</div>` : ""}
         <div class="row between"><span>${o.payment_mode === "cod" ? "Collect cash" : "Already paid"}</span><b style="font-size:1.2rem">${o.payment_mode === "cod" ? inr(pay) : ""}</b></div>
-        ${btns}</div>`;
+        ${btns}${o.status==="out_for_delivery"?`<button class="btn ghost" data-partial="${o.id}">Partial delivery</button>`:""}${["packed","out_for_delivery","failed"].includes(o.status)&&o.fulfilment==="delivery"?`<button class="btn ghost" data-dcancel="${o.id}">Cancel delivery</button>`:""}</div>`;
     }).join("") || `<div class="card"><p class="muted">${tab === "todo" ? "No orders assigned to you right now." : "No history yet."}</p></div>`;
   }
 
@@ -88,6 +89,7 @@
     RP.toast("Updated"); load();
   }
   $("list").onclick = e => {
+    const pa=e.target.closest('[data-partial]'),ca=e.target.closest('[data-dcancel]');if(pa||ca){const b=pa||ca,o=orders.find(x=>x.id===(pa?pa.dataset.partial:ca.dataset.dcancel));return RP.action(b,async()=>{await RP.deliveryAction(o,!!pa);await load(); });}
     const a = e.target.closest("[data-act]"), f = e.target.closest("[data-fail]");
     if (a) {
       if (a.dataset.act === "delivered") {
