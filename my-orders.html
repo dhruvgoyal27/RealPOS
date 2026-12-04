@@ -16,6 +16,7 @@
   .steps i.on{background:var(--brand)}
   .oc{padding:18px}
 </style>
+<link rel="stylesheet" href="css/upgrade.css">
 </head>
 <body class="store">
 <header class="hdr">
@@ -25,7 +26,7 @@
   </div>
 </header>
 <main class="page-wrap">
-  <h1>My orders</h1>
+  <a href="account.html">← My account</a><h1>My orders</h1>
   <p class="muted" style="margin:-6px 0 20px">Track your orders and download bills.</p>
   <div id="list" class="stack"><p class="muted">Loading…</p></div>
   <div class="row" style="justify-content:center;margin:20px 0"><button id="more" class="btn ghost hidden" type="button">Show more orders</button></div>
@@ -38,7 +39,7 @@
 <script src="js/config.js"></script>
 <script src="js/app.js"></script>
 <script src="js/bill.js"></script>
-<script src="js/pay.js"></script>
+<script src="js/pay.js"></script><script src="js/upgrade.js"></script>
 <script>
 (async () => {
   const p = await RP.guard(["customer", "admin"]);
@@ -52,7 +53,7 @@
 
   async function load(reset) {
     if (reset) rows = [];
-    const { data, count, error } = await db.from("orders").select("*", { count: "exact" }).eq("created_by", p.id)
+    const { data, count, error } = await db.from("orders").select("*,order_items(id,name,qty,delivered_qty,return_days,exchange_days,replacement_days)", { count: "exact" }).eq("created_by", p.id)
       .order("created_at", { ascending: false }).range(rows.length, rows.length + PAGE - 1);
     if (error) return RP.toast(error.message, true);
     rows = rows.concat(data || []); total = count || 0; draw();
@@ -66,7 +67,9 @@
         <div class="row between"><span>${esc(o.payment_mode === "cod" ? "Cash on delivery" : o.payment_mode.toUpperCase())}</span><b>${inr(pay)}</b></div>
         ${!cancelled && idx >= 0 && o.fulfilment === "delivery" ? `<div class="steps" aria-label="Progress">${FLOW.map((_, i) => `<i class="${i <= idx ? "on" : ""}"></i>`).join("")}</div>` : ""}
         ${cancelled && o.cancel_reason ? `<div class="muted">Reason: ${esc(o.cancel_reason)}</div>` : ""}
-        <div class="row" style="flex-wrap:wrap"><button class="btn ghost" data-v="${o.id}" style="min-height:36px">View bill</button>
+        <div>${(o.order_items||[]).map(i=>`<div class="order-line"><span>${esc(i.name)} × ${i.qty}${i.delivered_qty>0&&i.delivered_qty<i.qty?' · '+i.delivered_qty+' delivered':''}</span>${['return','exchange','replacement'].filter(k=>['delivered','completed'].includes(o.status)&&i[k+'_days']>0&&o.delivered_at&&Date.now()<=Date.parse(o.delivered_at)+i[k+'_days']*86400000).map(k=>`<button class="btn ghost" data-request="${k}" data-order="${o.id}" data-item="${i.id}">${k}</button>`).join('')}</div>`).join('')}</div>
+        ${o.refund_required?'<p class="muted">Refund requires shop review.</p>':''}
+        <div class="row" style="flex-wrap:wrap"><button class="btn ghost" data-request="help" data-order="${o.id}">Need help</button>${['placed','packed'].includes(o.status)&&!o.assigned_to&&!o.assigned_at?`<button class="btn ghost" data-cancel="${o.id}">Cancel order</button>`:''}<button class="btn ghost" data-v="${o.id}" style="min-height:36px">View bill</button>
         ${o.payment_mode === "razorpay" && !o.paid && o.status === "placed" ? `<button class="btn" data-pay="${o.id}" style="min-height:36px">Pay ${inr(pay)} now</button><span class="badge warn">Awaiting payment</span>` : ""}
         ${o.payment_mode === "razorpay" && o.paid ? '<span class="badge ok">Paid online</span>' : ""}</div></div>`;
     }).join("") || `<div class="card"><p class="muted">You have no orders yet.</p><a class="btn" href="index.html">Start shopping</a></div>`;
@@ -74,6 +77,7 @@
   }
   $("more").onclick = () => load(false);
   $("list").onclick = async e => {
+    const req=e.target.closest('[data-request]'),cancel=e.target.closest('[data-cancel]');if(req)return RP.action(req,()=>RP.request(req.dataset.request,req.dataset.order,req.dataset.item||null));if(cancel){if(confirm('Cancel this order? Paid online refunds require shop review.'))RP.action(cancel,async()=>{RP.check(await db.rpc('cancel_my_order',{p_order:cancel.dataset.cancel}));await load(true);});return;}
     const pb = e.target.closest("[data-pay]");
     if (pb) {
       const o = rows.find(r => r.id === pb.dataset.pay); pb.disabled = true;
