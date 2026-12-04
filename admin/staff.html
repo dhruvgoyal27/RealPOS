@@ -8,6 +8,7 @@
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../css/styles.css">
 <style>dialog{width:min(480px,94vw)}.fgrid{display:grid;gap:12px;grid-template-columns:1fr 1fr}.fgrid .full{grid-column:1/-1}</style>
+<link rel="stylesheet" href="../css/upgrade.css">
 </head>
 <body class="erp">
 <div id="root"></div>
@@ -17,7 +18,7 @@
     <h2>Add staff login</h2>
     <div class="fgrid">
       <div class="full"><label>Full name</label><input id="s_name" required maxlength="100"></div>
-      <div><label>Role</label><select id="s_role"><option value="salesman">Salesman</option><option value="delivery">Delivery</option></select></div>
+      <div><label>Role</label><select id="s_role"><option value="staff">Staff (assigned modules)</option><option value="salesman">Salesman</option><option value="delivery">Delivery</option></select></div>
       <div><label>Phone</label><input id="s_phone" inputmode="tel" maxlength="15"></div>
       <div class="full"><label>Login ID (email format, e.g. ravi@yourshop.in)</label><input id="s_email" type="email" required autocomplete="off"></div>
       <div class="full"><label>Temporary password (min 8 characters)</label><input id="s_pass" type="text" minlength="8" required autocomplete="off"></div>
@@ -29,7 +30,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.52.0"></script>
 <script src="../js/config.js"></script>
-<script src="../js/app.js"></script>
+<script src="../js/app.js"></script><script src="../js/upgrade.js"></script>
 <script src="../js/shell.js"></script>
 <script>
 RP.mountAdmin("staff", "Staff", async (el, me) => {
@@ -55,7 +56,7 @@ RP.mountAdmin("staff", "Staff", async (el, me) => {
       <td>${esc(u.role)}</td><td>${esc(u.phone || "")}</td>
       <td>${u.role === "admin" ? "All" : `<select data-outlet="${u.id}" style="min-height:34px;padding:4px 8px">${outlets.map(x => `<option value="${x.id}" ${x.id === u.outlet_id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select>`}</td>
       <td>${u.active ? '<span class="badge ok">Active</span>' : '<span class="badge bad">Disabled</span>'}</td>
-      <td class="right">${u.id === me.id ? "" : `<button class="btn ghost" data-tog="${u.id}" style="min-height:34px">${u.active ? "Disable" : "Enable"}</button>`}</td></tr>`).join("")
+      <td class="right">${u.id === me.id ? "" : `<button class="btn ghost" data-tog="${u.id}" style="min-height:34px">${u.active ? "Disable" : "Enable"}</button>${u.role==="staff"?`<button class="btn ghost" data-permissions="${u.id}">Permissions</button>`:""}`}</td></tr>`).join("")
       || `<tr><td colspan="6" class="muted">No staff yet.</td></tr>`;
   }
 
@@ -83,7 +84,7 @@ RP.mountAdmin("staff", "Staff", async (el, me) => {
     const { error } = await db.from("profiles").update({ outlet_id: e.target.value }).eq("id", id);
     RP.toast(error ? error.message : "Outlet updated", !!error);
   };
-  $("rows").onclick = async e => {
+  $("rows").onclick = async e => {const perm=e.target.closest('[data-permissions]');if(perm){const u=staff.find(x=>x.id===perm.dataset.permissions),str=prompt('Allowed modules: inventory, support (comma separated)',(u.module_permissions||[]).join(','));if(str===null)return;const modules=str.split(',').map(x=>x.trim()).filter(Boolean);if(modules.some(x=>!['inventory','support'].includes(x)))return RP.toast('Invalid module',true);return RP.action(perm,async()=>{RP.check(await db.from('profiles').update({module_permissions:modules}).eq('id',u.id));await load();});}
     const b = e.target.closest("[data-tog]"); if (!b) return;
     const u = staff.find(x => x.id === b.dataset.tog);
     const { error } = await db.from("profiles").update({ active: !u.active }).eq("id", u.id);
