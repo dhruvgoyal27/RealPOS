@@ -9,7 +9,7 @@
     : null;
 
   // Where each role lands after login (paths relative to site root)
-  const HOME = { admin: "admin/index.html", salesman: "pos.html", delivery: "delivery.html", customer: "index.html" };
+  const HOME = { staff:"staff-workspace.html", admin: "admin/index.html", salesman: "salesman.html", delivery: "delivery.html", customer: "index.html" };
 
   // ---------- Brand colour (editable by admin in Settings) ----------
   const hexOk = c => /^#[0-9a-fA-F]{6}$/.test(c || "");
