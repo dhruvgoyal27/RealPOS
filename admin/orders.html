@@ -12,6 +12,7 @@
   @media(min-width:800px){.filters{grid-template-columns:repeat(5,1fr)}}
   dialog{width:min(520px,94vw)}
 </style>
+<link rel="stylesheet" href="../css/upgrade.css">
 </head>
 <body class="erp">
 <div id="root"></div>
@@ -36,7 +37,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.52.0"></script>
 <script src="../js/config.js"></script>
-<script src="../js/app.js"></script>
+<script src="../js/app.js"></script><script src="../js/upgrade.js"></script>
 <script src="../js/bill.js"></script>
 <script src="../js/shell.js"></script>
 <script>
@@ -102,7 +103,7 @@ RP.mountAdmin("orders", "Orders", async el => {
         ${o.status === "cancelled" && o.paid && o.payment_mode === "razorpay" ? ' <span class="badge warn" title="Customer paid online but the order is cancelled">Refund due</span>' : ""}
         ${o.payment_mode === "razorpay" && !o.paid && o.status !== "cancelled" ? ' <span class="badge warn">Awaiting payment</span>' : ""}</td>
       <td class="right"><button class="btn ghost" data-view="${o.id}" style="min-height:34px">View</button>
-        ${o.status !== "cancelled" ? `<button class="btn ghost" data-cancel="${o.id}" style="min-height:34px;color:var(--bad)">Cancel</button>` : ""}</td></tr>`).join("")
+        ${["placed","packed"].includes(o.status)&&!o.assigned_to?`<button class="btn ghost" data-edit-order="${o.id}">Edit delivery</button>`:""}${o.status !== "cancelled" ? `<button class="btn ghost" data-cancel="${o.id}" style="min-height:34px;color:var(--bad)">Cancel</button>` : ""}</td></tr>`).join("")
       || `<tr><td colspan="8" class="muted">No orders for this filter.</td></tr>`;
     $("count").textContent = `${rows.length} of ${total}`;
     $("more").classList.toggle("hidden", rows.length >= total);
@@ -112,7 +113,7 @@ RP.mountAdmin("orders", "Orders", async el => {
   $("more").onclick = () => load(false);
 
   $("rows").onclick = async e => {
-    const v = e.target.closest("[data-view]"), c = e.target.closest("[data-cancel]");
+    const edit=e.target.closest('[data-edit-order]');if(edit)return RP.action(edit,async()=>{const o=rows.find(x=>x.id===edit.dataset.editOrder);const rec={p_order:o.id};for(const [field,key] of [['Name','delivery_name'],['Phone','delivery_phone'],['Address','delivery_address'],['Pincode','delivery_pincode'],['Note','note']]){const v=prompt(field,o[key]||'');if(v===null)return;rec['p_'+({delivery_name:'name',delivery_phone:'phone',delivery_address:'address',delivery_pincode:'pin',note:'note'}[key])]=v;}RP.check(await db.rpc('admin_edit_delivery',rec));await load(true);});const v = e.target.closest("[data-view]"), c = e.target.closest("[data-cancel]");
     if (v) {
       const { data, error } = await db.from("orders").select("*, order_items(*), customers(*)").eq("id", v.dataset.view).single();
       if (error) return RP.toast(error.message, true);
