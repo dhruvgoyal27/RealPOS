@@ -43,6 +43,7 @@
     @page{margin:10mm}
   }
 </style>
+<link rel="stylesheet" href="css/upgrade.css">
 </head>
 <body class="erp">
 <header class="topbar">
@@ -123,7 +124,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.52.0"></script>
 <script src="js/config.js"></script>
-<script src="js/app.js"></script>
+<script src="js/app.js"></script><script src="js/upgrade.js"></script>
 <script src="js/bill.js"></script>
 <script>
 (async () => {
@@ -131,6 +132,7 @@
   if (!p) return;
   const db = RP.db, esc = RP.esc, $ = id => document.getElementById(id), cfg = RP.cfg;
   const isAdmin = p.role === "admin";
+  if(!isAdmin){location.replace("salesman.html");return;}
   $("who").textContent = p.full_name || p.email;
   $("out").onclick = e => { e.preventDefault(); RP.signOut(); };
   if (isAdmin) { $("adminLink").classList.remove("hidden"); $("discRow").classList.remove("hidden"); }
@@ -149,11 +151,11 @@
   const stockOf = pr => (pr.stock || []).find(s => s.outlet_id === outletId)?.qty || 0;
   async function search() {
     const s = $("q").value.replace(/[,()%*]/g, " ").trim();
-    let query = db.from("products").select("id,name,sku,barcode,price,gst_rate,hsn,stock(qty,outlet_id)").eq("active", true).order("name").limit(24);
+    let query = db.from("products").select("id,name,sku,barcode,price,pos_price,salesman_price,gst_rate,hsn,stock(qty,outlet_id)").eq("active", true).order("name").limit(24);
     if (s) query = query.or(`name.ilike.%${s}%,sku.ilike.%${s}%,barcode.ilike.%${s}%`);
     const { data, error } = await query;
     if (error) return RP.toast(error.message, true);
-    results = data || [];
+    results = (data || []).map(x=>({...x,price:isAdmin?(x.pos_price??x.price):(x.salesman_price??x.price)}));
     $("plist").innerHTML = results.map(r => { const q = stockOf(r); return `<button class="pitem" data-id="${r.id}" ${q <= 0 ? "disabled" : ""}>
       <b>${esc(r.name)}</b><span>${RP.inr(r.price)}</span><div class="muted" style="font-size:.78rem">${q > 0 ? q + " in stock" : "Out of stock"}</div></button>`; }).join("")
       || `<p class="muted">No products found.</p>`;
@@ -233,7 +235,7 @@
   }
   async function findCust() {
     const s = $("cq").value.replace(/[,()%*]/g, " ").trim();
-    let q = db.from("customers").select("*").order("created_at", { ascending: false }).limit(8);
+    let q = db.from("customers").select("*").eq("archived",false).order("created_at", { ascending: false }).limit(8);
     if (s) q = q.or(`name.ilike.%${s}%,phone.ilike.%${s}%`);
     const { data } = await q;
     $("clist").innerHTML = (data || []).map(c => `<button class="pitem" data-c='${esc(JSON.stringify(c))}'><b>${esc(c.name)}</b>
