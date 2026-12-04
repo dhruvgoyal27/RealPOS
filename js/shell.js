@@ -32,15 +32,20 @@
     ["accounts", "Accounts", "accounts.html", "Reports"],
     ["products", "Products", "products.html", "Inventory"],
     ["purchases", "Purchases", "purchases.html", "Inventory"],
+    ["inventory", "Inventory register", "inventory.html", "Inventory"],
     ["audit", "Stock audit", "audit.html", "Inventory"],
     ["staff", "Staff", "staff.html", "Administration"],
     ["content", "Content", "content.html", "Administration"],
+    ["zones", "Delivery zones", "zones.html", "Administration"],
+    ["layout", "Store layout", "layout.html", "Administration"],
+    ["support", "Support requests", "support.html", "Administration"],
+    ["gst", "GST register", "gst.html", "Reports"],
     ["settings", "Settings", "settings.html", "Administration"]
   ];
   RP.mountAdmin = async function (active, title, render) {
     const p = await RP.guard(["admin"], "../");
     if (!p) return;
-    const link = n => `<a class="${n[0] === active ? "active" : ""}" href="${n[2]}" ${n[0] === active ? 'aria-current="page"' : ""}>${ICON[n[0]]}<span>${n[1]}</span></a>`;
+    const link = n => `<a class="${n[0] === active ? "active" : ""}" href="${n[2]}" ${n[0] === active ? 'aria-current="page"' : ""}>${ICON[n[0]]||ICON.settings}<span>${n[1]}</span></a>`;
     let side = "", g = "";
     NAV.forEach(n => { if (n[3] !== g) { g = n[3]; side += `<div class="grp">${g}</div>`; } side += link(n); });
     const bottom = NAV.map(n => `<a class="${n[0] === active ? "active" : ""}" href="${n[2]}">${n[1]}</a>`).join("");
