@@ -38,12 +38,12 @@ RP.mountAdmin("dashboard", "Dashboard", async el => {
 
   const outlets = (await db.from("outlets").select("*").eq("active", true).order("created_at")).data || [];
   el.innerHTML = `
-    <div class="ctl">
+    <div class="row between wrap" style="margin-bottom:16px"><div><span class="eyebrow">BUSINESS OVERVIEW</span><h2>Performance & operations</h2></div><div class="row wrap"><button class="btn ghost" id="todayBtn">Today</button><button class="btn ghost" id="weekBtn">Last 7 days</button><button class="btn ghost" id="monthBtn">This month</button></div></div><div class="ctl">
       <div><label>From date</label><input id="from" type="date" value="${today.slice(0,8)}01" max="${today}"></div><div><label>To date</label><input id="date" type="date" value="${today}" max="${today}"></div>
       <div><label>Outlet</label><select id="out"><option value="">All outlets</option>${outlets.map(o => `<option value="${o.id}">${esc(o.name)}</option>`).join("")}</select></div>
       <div class="row" style="justify-content:flex-end"><button class="btn ghost" id="csv" type="button">Export CSV</button><button class="btn" id="print" type="button">Print / PDF</button></div>
     </div>
-    <div id="rep" class="stack"><p class="muted">Loading…</p></div>`;
+    <div id="ops" class="stack" style="margin-bottom:18px"></div><div id="rep" class="stack"><p class="muted">Loading…</p></div>`;
 
   const pct = (a, b) => b > 0 ? ((a - b) / b * 100) : null;
   const chg = v => v === null ? "" : `<small class="${v >= 0 ? "up" : "down"}">${v >= 0 ? "▲" : "▼"} ${Math.abs(v).toFixed(0)}% vs previous</small>`;
@@ -55,11 +55,20 @@ RP.mountAdmin("dashboard", "Dashboard", async el => {
       <div class="bar"><i style="width:${Number(r.amount) / max * 100}%"></i></div></div>`).join("") : `<p class="muted">No sales.</p>`;
   }
 
+  let reportSeq=0;
   async function run() {
+    const seq=++reportSeq;last=null;
+    if(!$('from').value||!$('date').value||$('from').value>$('date').value){$('rep').textContent='Choose a valid date range.';$('ops').innerHTML='';return;}
+    $('ops').innerHTML='<p class="muted">Loading operations…</p>';
     const p_date = $("date").value, p_outlet = $("out").value || null;
     $("rep").innerHTML = `<p class="muted">Loading…</p>`;
     try { await db.rpc("release_unpaid"); } catch (e) {}
-    const [a, b] = await Promise.all([db.rpc("report_period", { p_from:$("from").value,p_to:p_date, p_outlet }), db.rpc("report_averages", { p_date, p_outlet })]);
+    const [a,b,c] = await Promise.all([db.rpc("report_period", { p_from:$("from").value,p_to:p_date, p_outlet }), db.rpc("report_averages", { p_date, p_outlet }),db.rpc('operations_overview',{p_from:$('from').value,p_to:p_date,p_outlet})]);
+    if(seq!==reportSeq)return;
+    if(c.error||!c.data){$('ops').innerHTML=`<div class="card muted">Operational analytics unavailable: ${esc(c.error?.message||'No data')}</div>`;}else{
+      const x=c.data,alerts=x.stock_alerts||[],days=x.daily||[],max=Math.max(1,...days.map(d=>Number(d.amount)||0));
+      $('ops').innerHTML=`<div class="ops-grid">${[['Pending delivery',x.pending_delivery,'delivery.html'],['Unpaid online (period)',x.unpaid_online,'orders.html'],['Refund review',x.refund_review,'orders.html'],['Open support (all outlets)',x.open_support,'support.html'],['Zero-stock SKUs / outlets',x.zero_stock,'inventory.html'],['Low-stock SKUs / outlets',x.low_stock,'inventory.html']].map(([k,v,url])=>`<a class="card kpi" href="${url}"><span class="muted">${k}</span><b>${Number(v)||0}</b><small>View module ↗</small></a>`).join('')}</div><div class="two"><div class="card"><h3>Daily booked sales</h3><p class="muted">Non-cancelled, excluding unpaid Razorpay; excludes delivery fees.</p><div class="sales-chart" aria-label="Daily booked sales">${days.slice(-31).map(d=>`<div title="${esc(d.day)} · ${inr(d.amount)}"><i style="height:${Math.max(2,Number(d.amount)/max*100)}%"></i><small>${esc(String(d.day).slice(5))}</small></div>`).join('')||'<p class="muted">No sales in period.</p>'}</div><small class="muted">Latest 31 recorded sales dates; use the full period report for totals.</small></div><div class="card"><h3>Replenishment watch</h3><div class="table-wrap"><table><thead><tr><th>Product</th><th>Outlet</th><th>Stock</th><th>Threshold</th></tr></thead><tbody>${alerts.map(r=>`<tr><td>${esc(r.name)}</td><td>${esc(r.outlet)}</td><td>${r.qty}</td><td>${r.threshold}</td></tr>`).join('')||'<tr><td colspan="4">No alerts</td></tr>'}</tbody></table></div></div></div>`;
+    }
     if (a.error || b.error) return ($("rep").innerHTML = `<div class="card">Could not load the report: ${esc((a.error || b.error).message)}.<br><span class="muted">Make sure the latest schema.sql has been run in Supabase.</span></div>`);
     const d = a.data, m = b.data; last = { d, m, date: $("from").value+" to "+p_date };
     const online = sum(d.by_source, x => x.k === "online"), offline = sum(d.by_source, x => x.k !== "online");
@@ -85,13 +94,14 @@ RP.mountAdmin("dashboard", "Dashboard", async el => {
       <div class="two">
         <div class="card"><h3>Top products</h3>${list(d.top_products)}</div>
         <div class="card kpi"><span class="muted">Estimated gross profit</span><b>${inr(d.profit)}</b>
-          <small class="muted">Sale ex-GST minus cost price (cost treated as excluding GST). Uses current cost prices.</small>
+          <small class="muted">Sale ex-GST minus snapshotted cost where available; estimate, not audited profit.</small>
           <hr style="border:0;border-top:1px solid var(--line);margin:12px 0">
           <span class="muted">Cancelled in period</span><b>${d.cancelled_count} · ${inr(d.cancelled_amount)}</b><small class="muted">Not included in sales above</small></div>
       </div>
-      <p class="muted" style="font-size:.8rem">Net of discounts and cancellations. India time. Financial year runs April to March.</p>`;
+      <p class="muted" style="font-size:.8rem">Booked order values, net of discounts and cancellations; may include orders awaiting online payment. India time. Financial year runs April to March.</p>`;
   }
 
+  const range=n=>{const d=new Date(today+'T12:00:00');d.setDate(d.getDate()-n);$('from').value=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');$('date').value=today;run();};$('todayBtn').onclick=()=>range(0);$('weekBtn').onclick=()=>range(6);$('monthBtn').onclick=()=>{$('from').value=today.slice(0,8)+'01';$('date').value=today;run();};
   $("from").onchange=run; $("date").onchange = run; $("out").onchange = run;
   $("print").onclick = () => {
     if (!last) return;
