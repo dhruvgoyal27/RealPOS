@@ -38,6 +38,7 @@
     ["content", "Content", "content.html", "Administration"],
     ["zones", "Delivery zones", "zones.html", "Administration"],
     ["layout", "Store layout", "layout.html", "Administration"],
+    ["merchandising", "Store studio", "merchandising.html", "Administration"],
     ["support", "Support requests", "support.html", "Administration"],
     ["gst", "GST register", "gst.html", "Reports"],
     ["settings", "Settings", "settings.html", "Administration"]
@@ -47,7 +48,7 @@
     if (!p) return;
     const link = n => `<a class="${n[0] === active ? "active" : ""}" href="${n[2]}" ${n[0] === active ? 'aria-current="page"' : ""}>${ICON[n[0]]||ICON.settings}<span>${n[1]}</span></a>`;
     let side = "", g = "";
-    NAV.forEach(n => { if (n[3] !== g) { g = n[3]; side += `<div class="grp">${g}</div>`; } side += link(n); });
+    NAV.slice().sort((a,b)=>["Overview","Sales","Inventory","Reports","Administration"].indexOf(a[3])-["Overview","Sales","Inventory","Reports","Administration"].indexOf(b[3])).forEach(n => { if (n[3] !== g) { g = n[3]; side += `<div class="grp">${g}</div>`; } side += link(n); });
     const bottom = NAV.map(n => `<a class="${n[0] === active ? "active" : ""}" href="${n[2]}">${n[1]}</a>`).join("");
     const name = p.full_name || p.email || "Admin";
     const initials = String(name).trim().split(/\s+/).slice(0, 2).map(w => w[0]).join("").toUpperCase() || "A";
@@ -61,7 +62,7 @@
         </aside>
         <main class="main">
           <div class="pagebar">
-            <div><div class="crumb">${RP.esc(shop)} / Admin</div><h1>${RP.esc(title)}</h1></div>
+            <div class="row"><button class="btn ghost mobile-menu" id="navToggle" aria-label="Open navigation" aria-expanded="false">☰</button><div><div class="crumb">${RP.esc(shop)} / Admin</div><h1>${RP.esc(title)}</h1></div></div>
             <div class="me"><div class="who">${RP.esc(name)}<small>Administrator</small></div><div class="av" aria-hidden="true">${RP.esc(initials)}</div>
             <a href="#" class="btn ghost mobile-out" id="signout2">Sign out</a></div>
           </div>
@@ -73,6 +74,7 @@
     const out = e => { e.preventDefault(); RP.signOut("../"); };
     document.getElementById("signout").onclick = out;
     document.getElementById("signout2").onclick = out;
-    await render(document.getElementById("content"), p);
+    const toggle=document.getElementById("navToggle");toggle.onclick=()=>{const on=document.querySelector(".shell").classList.toggle("nav-open");toggle.setAttribute("aria-expanded",String(on));};
+    try { await render(document.getElementById("content"), p); } catch(e) { document.getElementById("content").innerHTML=`<div class="card"><h2>Unable to load this module</h2><p>${RP.esc(e.message)}</p><button class="btn" id="retryModule">Retry</button></div>`;document.getElementById("retryModule").onclick=()=>location.reload(); }
   };
 })();
