@@ -9,11 +9,11 @@
 <link rel="stylesheet" href="../css/styles.css">
 <style>
   .fgrid{display:grid;gap:12px;grid-template-columns:1fr}
-  @media(min-width:700px){.fgrid{grid-template-columns:1fr 1fr}.fgrid .full{grid-column:1/-1}}
+  @media(min-width:760px){.fgrid{grid-template-columns:1fr 1fr}.fgrid .full{grid-column:1/-1}}
   .help{color:var(--muted);font-size:.8rem;margin-top:3px}
   .tog{display:flex;align-items:center;gap:10px;margin:0;font-weight:600}.tog input{width:auto;min-height:0}
   input[type=color]{padding:2px;height:44px}
-  .savebar{position:sticky;bottom:64px;z-index:15;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;display:flex;justify-content:space-between;align-items:center;box-shadow:var(--shadow)}
+  .savebar{position:sticky;bottom:64px;z-index:15;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;display:flex;justify-content:space-between;align-items:center;gap:12px;box-shadow:var(--shadow)}
   @media(min-width:900px){.savebar{bottom:12px}}
 </style>
 <link rel="stylesheet" href="../css/upgrade.css">
@@ -32,7 +32,8 @@ RP.mountAdmin("settings", "Settings", async el => {
       ["shop_name", "Shop name", "text"], ["shop_phone", "Phone", "text"],
       ["shop_address", "Address", "textarea", "full"],
       ["shop_gstin", "GSTIN", "gstin", "", "15 characters, or leave blank if not registered"],
-      ["shop_state", "State", "text", "", "Used to choose CGST/SGST (same state) or IGST (other states)"] ] },
+      ["shop_state", "State", "text", "", "Used to choose CGST/SGST (same state) or IGST (other states)"],
+      ["support_email", "Support email", "text"] ] },
     { t: "Storefront look and texts", f: [
       ["logo_url", "Logo image URL", "url", "", "Optional. Use a small WebP/PNG hosted on a CDN."],
       ["brand_color", "Brand colour", "color", "", "Buttons, links and highlights across the whole site"],
@@ -41,7 +42,9 @@ RP.mountAdmin("settings", "Settings", async el => {
       ["footer_text", "Footer text", "text"],
       ["banner_interval", "Banner slide time (seconds)", "number", "", "How long each banner stays before sliding. 4 to 6 seconds is usual."],
       ["delivery_eta", "Delivery time shown to customers", "text", "", "e.g. 30 mins, or Same day. Leave blank to hide."],
-      ["whatsapp", "WhatsApp number", "phone", "", "With country code, e.g. 919876543210. Shows a chat button on the shop."] ] },
+      ["whatsapp", "WhatsApp number", "phone", "", "With country code, e.g. 919876543210. Shows a chat button on the shop."],
+      ["search_placeholder", "Search placeholder", "text"],
+      ["empty_state_text", "Empty state title", "text" ] ] },
     { t: "Delivery and orders", f: [
       ["delivery_charge", "Delivery charge (₹)", "number"],
       ["free_delivery_above", "Free delivery above (₹)", "number", "", "0 means delivery is never free"],
@@ -55,20 +58,20 @@ RP.mountAdmin("settings", "Settings", async el => {
   const outlets = (await db.from("outlets").select("id,name").eq("active", true).order("created_at")).data || [];
   const cur = {}; ((await db.from("settings").select("key,value")).data || []).forEach(r => (cur[r.key] = r.value));
 
-  const val = (k, v) => (v === undefined || v === null ? "" : v);
+  const val = v => (v === undefined || v === null ? "" : v);
   function field(f) {
     const [k, label, type, cls, help] = f, v = cur[k];
     let input;
-    if (type === "textarea") input = `<textarea id="s_${k}" rows="2" maxlength="300">${esc(val(k, v))}</textarea>`;
+    if (type === "textarea") input = `<textarea id="s_${k}" rows="2" maxlength="300">${esc(val(v))}</textarea>`;
     else if (type === "toggle") input = `<label class="tog"><input type="checkbox" id="s_${k}" ${v === true ? "checked" : ""}> ${esc(label)}</label>`;
-    else if (type === "color") input = `<input type="color" id="s_${k}" value="${/^#[0-9a-f]{6}$/i.test(v) ? v : "#4f46e5"}">`;
-    else if (type === "number") input = `<input id="s_${k}" type="number" min="0" step="0.01" value="${esc(val(k, v))}">`;
-    else if (type === "pincodes") input = `<input id="s_${k}" value="${esc((Array.isArray(v) ? v : []).join(", "))}" placeholder="e.g. 411001, 411002">`;
+    else if (type === "color") input = `<input type="color" id="s_${k}" value="${/^#[0-9a-f]{6}$/i.test(v) ? v : "#2563eb"}">`;
+    else if (type === "number") input = `<input id="s_${k}" type="number" min="0" step="0.01" value="${esc(val(v))}">`;
+    else if (type === "pincodes") input = `<input id="s_${k}" value="${esc((Array.isArray(v) ? v : []).join(", "))}" placeholder="e.g. 400601, 400602">`;
     else if (type === "outlet") input = `<select id="s_${k}"><option value="">First outlet (default)</option>${outlets.map(o => `<option value="${o.id}" ${v === o.id ? "selected" : ""}>${esc(o.name)}</option>`).join("")}</select>`;
-    else input = `<input id="s_${k}" ${type === "url" ? 'type="url"' : ""} maxlength="200" value="${esc(val(k, v))}">`;
+    else input = `<input id="s_${k}" ${type === "url" ? 'type="url"' : ""} maxlength="220" value="${esc(val(v))}">`;
     return `<div class="${cls || ""}">${type === "toggle" ? "" : `<label for="s_${k}">${esc(label)}</label>`}${input}${help ? `<div class="help">${esc(help)}</div>` : ""}</div>`;
   }
-  el.innerHTML = SECTIONS.map(s => `<div class="card stack" style="margin-bottom:12px"><h3>${esc(s.t)}</h3><div class="fgrid">${s.f.map(field).join("")}</div></div>`).join("") +
+  el.innerHTML = SECTIONS.map(s => `<div class="card stack" style="margin-bottom:12px"><div><span class="eyebrow">SETTINGS</span><h3>${esc(s.t)}</h3></div><div class="fgrid">${s.f.map(field).join("")}</div></div>`).join("") +
     `<div class="savebar"><span class="muted">Changes apply to the shop, POS and bills immediately.</span><button class="btn" id="save" type="button">Save settings</button></div>`;
 
   $("save").onclick = async () => {
