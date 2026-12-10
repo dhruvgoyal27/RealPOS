@@ -30,7 +30,7 @@
 <main class="container" id="main">
   <!-- Home -->
   <section id="vHome">
-    <div class="sec" style="margin-top:14px">
+    <div class="sec" id="homeHero" style="margin-top:14px">
       <div id="banners" class="car hidden"><div class="car-track" id="bTrack"></div></div>
       <div class="hero" id="hero"><h1 id="heroT">Shop online</h1><p id="heroS"></p></div>
     </div>
@@ -39,11 +39,11 @@
       <div class="offers" id="offers"></div>
     </section>
     <section class="sec" id="catSec">
-      <div class="sec-h"><h2>Shop by category</h2><a href="#cats">See all</a></div>
+      <div class="sec-h"><h2 id="catSecTitle">Shop by category</h2><a href="#cats" id="catSecLink">See all</a></div>
       <div class="cgrid" id="cgrid"></div>
     </section>
     <div id="rails"></div>
-    <div class="sec"><div class="trust" id="trust"></div></div>
+    <div class="sec" id="homeTrust"><div class="trust" id="trust"></div></div>
   </section>
 
   <!-- All categories -->
@@ -127,7 +127,7 @@
     <div><label><input id="gstInvoice" type="checkbox" style="width:auto;min-height:0"> Use my saved GST details for invoice</label></div><div><label for="co_note">Note (optional)</label><input id="co_note" maxlength="150"></div>
     <div class="co-h">Payment</div>
     <div><div class="radios" id="payBox"></div><div class="muted" id="payHint" style="font-size:.85rem;margin-top:8px"></div></div>
-    <div class="sum" id="coSum"></div>
+    <div class="sum" id="coSum"></div><p id="checkoutError" role="alert" style="color:var(--bad)"></p>
     <div class="row between"><button type="button" class="btn ghost" id="coBack">Back to cart</button><button class="btn" id="coGo" type="submit" style="min-width:150px">Place order</button></div>
   </form>
 </dialog>
@@ -170,8 +170,18 @@
   // ---------- settings (edited by admin in Settings) ----------
   await RP.settingsReady;
   const S = Object.assign({ shop_name: "RealPOS", announcement: "", delivery_charge: 50, free_delivery_above: 1000, min_order: 0, delivery_pincodes: [],
-    hero_title: "", hero_subtitle: "", footer_text: "", whatsapp: "", logo_url: "", cod_enabled: true, razorpay_enabled: false, banner_interval: 5, delivery_eta: "" }, RP.settings);
+    hero_title: "", hero_subtitle: "", footer_text: "", whatsapp: "", logo_url: "", cod_enabled: true, razorpay_enabled: false, banner_interval: 5, delivery_eta: "",
+    search_placeholder:"Search for products", empty_state_text:"No products found", home_categories_title:"Shop by category", home_categories_link_text:"See all",
+    home_deals_title:"Hot deals", home_deals_subtitle:"Best prices right now", home_featured_title:"Featured this week", home_featured_subtitle:"Handpicked products to push right now",
+    store_show_featured:true, store_show_trust:true }, RP.settings);
   document.body.classList.toggle("compact-store",S.store_card_density==="compact");
+  document.body.dataset.tone=['white','blue','cream'].includes(S.store_header_tone)?S.store_header_tone:'cream';
+  document.body.classList.toggle('quiet-motion',S.store_motion===false);
+  const sectionIds={hero:'homeHero',offers:'offersSec',categories:'catSec',rails:'rails',trust:'homeTrust'};
+  if(Array.isArray(S.home_section_order)){for(const k of [...new Set([...S.home_section_order,...Object.keys(sectionIds)])])if(sectionIds[k])$('vHome').appendChild($(sectionIds[k]));}
+  if(S.store_show_hero===false)$('homeHero').classList.add('hidden');
+  const recentKey='rp_recent_device';
+  let recent=[];try{recent=JSON.parse(localStorage.getItem(recentKey)||'[]');if(!Array.isArray(recent))recent=[];}catch{}
   const FREE = Number(S.free_delivery_above) || 0;
   document.title = S.shop_name + " · Shop";
   const safeUrl = u => /^(https:\/\/|[a-z0-9\-_\/]+\.html(\?[^\s"'<>]*)?$|#)/i.test(u || "") ? u : "";
@@ -180,6 +190,7 @@
   if (S.announcement) { $("announce").textContent = S.announcement; $("announce").classList.remove("hidden"); }
   $("heroT").textContent = S.hero_title || ("Shop online from " + S.shop_name);
   $("heroS").textContent = S.hero_subtitle || (FREE > 0 ? `Free delivery on orders above ${money(FREE)}.` : "Order online and get it delivered or pick it up in store.");
+  $("q").placeholder = S.search_placeholder || "Search for products";
   $("footLogo").textContent = S.shop_name;
   $("foot").textContent = S.footer_text || "";
   $("legal").textContent = "© " + new Date().getFullYear() + " " + S.shop_name + ". All rights reserved.";
@@ -187,6 +198,7 @@
   if (S.cod_enabled !== false) T.push([ic("cash"), "Cash on delivery", "Pay when you receive"]);
   if (S.razorpay_enabled === true) T.push([ic("shield"), "Secure online payment", "UPI and cards"]);
   $("trust").innerHTML = T.slice(0, 4).map(t => `<div>${t[0]}<div><b>${esc(t[1])}</b><span>${esc(t[2])}</span></div></div>`).join("");
+  if (S.store_show_trust === false) $("trust").parentElement.classList.add("hidden");
   const wa = String(S.whatsapp || "").replace(/\D/g, "");
   if (wa.length >= 10) { $("wa").href = "https://wa.me/" + wa; $("wa").classList.remove("hidden"); }
 
@@ -264,7 +276,7 @@
   }, 350); };
 
   // ---------- products ----------
-  let COLS = "id,name,description,price,mrp,image_url,category_id,unit,brand,manufacturer,image_urls,delivery_minutes,return_days,exchange_days,replacement_days,recommended_ids";
+  let COLS = "id,name,description,price,mrp,image_url,category_id,unit,brand,manufacturer,image_urls,delivery_minutes,return_days,exchange_days,replacement_days,recommended_ids,featured,badge,store_rank,rating,rating_count";
   async function fetchP(mod, withCount) {
     for (let t = 0; t < 2; t++) {
       let q = db.from("products").select(COLS, withCount ? { count: "exact" } : undefined).eq("active", true).eq("show_online", true);
@@ -291,10 +303,12 @@
   }
   function card(p) {
     const cap = stock[p.id] || 0, o = off(p);
-    return `<article class="pc">${heart(p)}<div class="im" data-open="${p.id}">${thumb(p)}</div>
+    const badge = p.badge ? `<span class="pbadge">${esc(p.badge)}</span>` : ``;
+    const sale = o ? `<span class="pbadge sale">${money(o)} OFF</span>` : ``;
+    return `<article class="pc"><div class="badge-top">${badge}${sale}</div>${heart(p)}<div class="im" data-open="${p.id}">${thumb(p)}</div>
       <div class="bd"><div class="row1">${p.unit ? `<span class="unit">${esc(p.unit)}</span>` : "<span></span>"}<span class="actbox" data-pid="${p.id}">${actHTML(p)}</span></div>
+      ${p.delivery_minutes?`<div class="product-eta">◷ ${p.delivery_minutes>=1440?Math.round(p.delivery_minutes/1440*10)/10+' day(s)':p.delivery_minutes+' min'} est.</div>`:''}
       <div class="price"><b>${money(p.price)}</b>${o ? `<s>${money(p.mrp)}</s>` : ""}</div>
-      ${o ? `<div class="save">${money(o)} OFF</div>` : ""}
       <div class="nm" data-open="${p.id}">${esc(p.name)}</div>
       ${cap > 0 && cap <= 5 ? `<div class="low">Only ${cap} left</div>` : ""}</div></article>`;
   }
@@ -313,8 +327,11 @@
   let cats = (await db.from("categories").select("*").eq("active", true).order("sort").order("name")).data || [];
   const cthumb = c => c.image_url ? `<img src="${esc(c.image_url)}" alt="" loading="lazy" onerror="this.remove()">` : esc(c.name.charAt(0).toUpperCase());
   $("chips").innerHTML = `<button class="ctab on" data-c=""><span class="ci">${ic("home")}</span>All</button>` + cats.map(c => `<button class="ctab" data-c="${c.id}"><span class="ci">${cthumb(c)}</span>${esc(c.name)}</button>`).join("");
-  const tiles = cats.map(c => `<a class="ct" href="#c/${c.id}"><span class="tile">${cthumb(c)}</span>${esc(c.name)}</a>`).join("");
-  $("cgrid").innerHTML = tiles; $("cgrid2").innerHTML = tiles; if (!cats.length||S.store_show_categories===false) $("catSec").classList.add("hidden");
+  const tile=c=>`<a class="ct" href="#c/${c.id}"><span class="tile" ${/^#[0-9a-f]{6}$/i.test(c.tile_color||'')?`style="background:${esc(c.tile_color)}"`:''}>${cthumb(c)}</span>${esc(c.name)}</a>`;
+  const groups=new Map();cats.forEach(c=>{const k=c.store_group||'All categories';if(!groups.has(k))groups.set(k,[]);groups.get(k).push(c);});
+  const tiles=cats.some(c=>c.store_group)?[...groups].map(([k,cs])=>`<section class="category-group"><h3>${esc(k)}</h3><div class="cgrid">${cs.map(tile).join('')}</div></section>`).join(''):cats.map(tile).join('');
+  if(cats.some(c=>c.store_group)){$('cgrid').classList.add('grouped');$('cgrid2').classList.add('grouped');}
+  $("cgrid").innerHTML = tiles; $("cgrid2").innerHTML = tiles; $("catSecTitle").textContent = S.home_categories_title || "Shop by category"; $("catSecLink").textContent = S.home_categories_link_text || "See all"; if (!cats.length||S.store_show_categories===false) $("catSec").classList.add("hidden");
   $("lside").innerHTML = `<a href="#all" data-s="">All products</a>` + cats.map(c => `<a href="#c/${c.id}" data-s="${c.id}"><span class="ci">${cthumb(c)}</span>${esc(c.name)}</a>`).join("");
   $("chips").onclick = e => { const b = e.target.closest("[data-c]"); if (!b) return;
     if (b.dataset.c) location.hash = "#c/" + b.dataset.c;
@@ -329,13 +346,29 @@
       const ids = [...new Set((o.data || []).flatMap(x => (x.order_items || []).map(i => i.product_id)))].slice(0, 12);
       if (ids.length) { const r = await fetchP(q => q.in("id", ids)); const l = await withStock((r && r.data) || []); if (l.length) html.push(rail("Order again", "Your usual picks", l, "")); }
     }
+    if (S.store_show_featured !== false) {
+      const fr = await fetchP(q => q.eq("featured", true).order("store_rank", { ascending:false }).order("name").limit(14));
+      const fl = await withStock((fr.data || []));
+      if (fl.length) html.push(rail(S.home_featured_title || "Featured this week", S.home_featured_subtitle || "Handpicked products to push right now", fl, ""));
+    }
     const hot = await fetchP(q => q.not("mrp", "is", null).limit(80));
     const deals = (hot.data || []).filter(p => off(p) > 0).sort((a, b) => off(b) / b.mrp - off(a) / a.mrp).slice(0, 12);
     await withStock(deals);
-    if (deals.length&&S.store_show_deals!==false) html.push(rail("Hot deals", "Best prices right now", deals, "", "deals"));
-    const per = await Promise.all(cats.slice(0,Math.max(0,Math.min(30,Number(S.store_rail_limit??8)))).map(c => fetchP(q => q.eq("category_id", c.id).order("name").limit(12))));
+    if (deals.length&&S.store_show_deals!==false) html.push(rail(S.home_deals_title || "Hot deals", S.home_deals_subtitle || "Best prices right now", deals, "", "deals"));
+    if(Array.isArray(S.home_custom_rails))for(const r of S.home_custom_rails.slice(0,12)){
+      if(!r||r.active===false||!r.title)continue;
+      let result;if(r.type==='manual'&&Array.isArray(r.ids)&&r.ids.length)result=await fetchP(q=>q.in('id',r.ids.slice(0,24)));
+      else if(r.type==='category'&&r.category)result=await fetchP(q=>q.eq('category_id',r.category).order('store_rank',{ascending:false}).limit(16));
+      else if(r.type==='featured')result=await fetchP(q=>q.eq('featured',true).order('store_rank',{ascending:false}).limit(16));
+      else if(r.type==='deals')result={data:deals};else continue;
+      let data=result?.data||[];if(r.type==='manual')data=data.slice().sort((a,b)=>r.ids.indexOf(a.id)-r.ids.indexOf(b.id));
+      const products=await withStock(data);const tone=['plain','blue','peach','mint','lavender'].includes(r.tone)?r.tone:'plain';
+      if(products.length)html.push(rail(r.title,r.subtitle,products,r.type==='category'?'#c/'+encodeURIComponent(r.category):'','collection tone-'+tone));
+    }
+    if(S.store_show_recent!==false&&recent.length){const rr=await fetchP(q=>q.in('id',recent.slice(0,12)));const list=await withStock(rr.data||[]);if(list.length)html.push(rail('Recently viewed','Continue browsing on this device',list.sort((a,b)=>recent.indexOf(a.id)-recent.indexOf(b.id)),''));}
+    const per = await Promise.all(cats.slice(0,Math.max(0,Math.min(30,Number(S.store_rail_limit??8)))).map(c => fetchP(q => q.eq("category_id", c.id).order("store_rank", { ascending:false }).order("name").limit(12))));
     for (let i = 0; i < per.length; i++) { const l = await withStock((per[i] && per[i].data) || []); if (l.length) html.push(rail(cats[i].name, "", l, "#c/" + cats[i].id)); }
-    $("rails").innerHTML = html.join("") || `<div class="empty"><b>No products yet</b>Please check back soon.</div>`;
+    $("rails").innerHTML = html.join("") || `<div class="empty"><b>${esc(S.empty_state_text || "No products found")}</b>Please check back soon.</div>`;
   }
   db.rpc("list_public_coupons").then(r => {
     offers = r.data || [];
@@ -346,8 +379,9 @@
   const offerText = o => (o.kind === "free_delivery" ? "Free delivery" : o.kind === "percent" ? `${Number(o.value)}% off` + (o.max_discount ? ` up to ${money(o.max_discount)}` : "") : `${money(o.value)} off`) + (Number(o.min_order) > 0 ? ` on orders above ${money(o.min_order)}` : "");
 
   // ---------- list view (category / search) ----------
-  let items = [], total = 0, route = { view: "home" }, sort = "name";
+  let items = [], total = 0, route = { view: "home" }, sort = "name", listSequence=0;
   async function loadList(reset) {
+    const seq=++listSequence;
     if (reset) { items = []; $("grid").innerHTML = '<div class="sk"></div>'.repeat(9); $("empty").classList.add("hidden"); $("more").classList.add("hidden"); }
     const ord = sort === "price_asc" ? ["price", true] : sort === "price_desc" ? ["price", false] : ["name", true];
     const s = (route.q || "").replace(/[,()%*]/g, " ").trim(), from = items.length;
@@ -357,18 +391,20 @@
     if(specialIds&&!specialIds.length){$("grid").innerHTML='';$("empty").classList.remove('hidden');$("lCnt").textContent='0 products';return;}
     const r = await fetchP(q => { if(specialIds)q=q.in('id',specialIds);q = q.order(ord[0], { ascending: ord[1] }).order("name").range(from, from + PAGE - 1);
       if (route.cat) q = q.eq("category_id", route.cat); if (s) q = q.or(`name.ilike.%${s}%,description.ilike.%${s}%`); return q; }, true);
-    if (r.error) return RP.toast(r.error.message, true);
-    const fresh = await withStock(r.data || []);
+    if(seq!==listSequence)return;
+    if (r.error) {$("grid").innerHTML="";return RP.toast(r.error.message, true);}
+    const fresh = await withStock(r.data || []);if(seq!==listSequence)return;
     items = reset ? fresh : items.concat(fresh); total = r.count || 0;
     $("grid").innerHTML = items.map(card).join("");
     $("lCnt").textContent = total ? total + (total === 1 ? " product" : " products") : "";
+    if (!items.length) $("empty").innerHTML = `<b>${esc(S.empty_state_text || "No products found")}</b>Try a different search or category.`;
     $("empty").classList.toggle("hidden", items.length > 0); $("more").classList.toggle("hidden", items.length >= total);
   }
   $("more").onclick = () => loadList(false);
   $("sort").onchange = e => { sort = e.target.value; loadList(true); };
 
   // ---------- routing (hash based, so the phone back button works) ----------
-  const parse = () => { const h = decodeURIComponent(location.hash.slice(1));
+  const parse = () => { let h;try{h=decodeURIComponent(location.hash.slice(1));}catch{h="";}
     if (h.startsWith("c/")) return { view: "list", cat: h.slice(2), q: "" }; if (h.startsWith("q=")) return { view: "list", cat: "", q: h.slice(2) };
     if(h==="again"||h==="wishlist")return {view:"list",special:h}; if (h === "cats") return { view: "cats" }; if (h === "all") return { view: "list", cat: "", q: "" }; return { view: "home" }; };
   let homeBuilt = false;
@@ -413,6 +449,7 @@
   });
 
   async function openProduct(p) {
+    recent=[p.id,...recent.filter(id=>id!==p.id)].slice(0,12);try{localStorage.setItem(recentKey,JSON.stringify(recent));}catch{}homeBuilt=false;
     const cap = stock[p.id] || 0, o = off(p);
     const images=[...new Set([p.image_url,...(p.image_urls||[])].filter(Boolean))];
     $("pBody").innerHTML = `<div class="pd"><div><div class="pimg" id="mainImage">${images[0] ? `<img src="${esc(images[0])}" alt="${esc(p.name)}" onerror="this.remove()">` : `<span style="font-size:4rem;font-weight:800;color:#c4cad4">${esc(p.name.charAt(0).toUpperCase())}</span>`}</div><div class="gallery">${images.map((u,i)=>`<button type="button" data-img-index="${i}" aria-label="View image ${i+1}"><img src="${esc(u)}" alt=""></button>`).join("")}</div></div>
@@ -435,6 +472,7 @@
   async function refreshCart() {
     const ids = Object.keys(cart); if (!ids.length) return;
     const [pr, st2] = await Promise.all([fetchP(q => q.in("id", ids)), db.rpc("store_stock", { p_ids: ids })]);
+    if(pr?.error||st2.error){RP.toast("Could not refresh stock. Please retry before checkout.",true);return;}
     const live = new Map(((pr && pr.data) || []).map(p => [p.id, p])), have = new Map((st2.data || []).map(x => [x.product_id, x.qty]));
     let changed = false;
     ids.forEach(id => {
@@ -508,7 +546,7 @@
     drawPay();
     const t = totals(ful());
     $("addrBox").classList.toggle("hidden", ful() !== "delivery");
-    $("co_addr").required = ful() === "delivery";
+    $("co_addr").required = ful() === "delivery"; $("co_pin").required=ful()==="delivery"; $("co_pin").disabled=ful()!=="delivery";
     $("coSum").innerHTML = `<div><span>Items total</span><span>${inr(t.sub)}</span></div>
       ${t.disc ? `<div class="disc"><span>Coupon (${esc(coupon.code)})</span><span>−${inr(t.disc)}</span></div>` : ""}
       <div><span>Delivery</span><span>${t.fee ? inr(t.fee) : "Free"}</span></div><div class="g"><span>To pay</span><span>${inr(t.pay)}</span></div>`;
@@ -531,24 +569,33 @@
     $("dlgCart").close(); drawCo(); $("dlgCo").showModal();
   };
   $("coBack").onclick = () => { $("dlgCo").close(); $("cartBtn").click(); };
+  let checkoutAttempt=null;
   $("formCo").onsubmit = async e => {
     e.preventDefault();
     const pins = Array.isArray(S.delivery_pincodes) ? S.delivery_pincodes : [];
     if (ful() === "delivery" && pins.length && !pins.includes($("co_pin").value.trim())) return RP.toast("Sorry, we do not deliver to this pincode yet", true);
     const pm = payMode(); if (!pm) return RP.toast("Choose a payment method", true);
+    if($("coGo").disabled)return;
+    $("checkoutError").textContent='';
     $("coGo").disabled = true;
-    const { data: id, error } = await db.rpc("place_online_order_v2", {
+    const payload={
       p_items: cartItems(), p_name: $("co_name").value.trim(), p_phone: $("co_phone").value.trim(), p_address: $("co_addr").value.trim(),
       p_pincode: $("co_pin").value.trim(), p_fulfilment: ful(), p_payment: pm, p_note: $("co_note").value.trim(), p_coupon: coupon ? coupon.code : null, p_address_id: $("savedAddress").value||null,p_gst:$("gstInvoice").checked
-    });
-    $("coGo").disabled = false;
-    if (error) {
-      RP.toast(error.message, true);
-      if (/coupon|offer|redeemed|expired/i.test(error.message)) { coupon = null; saveCoupon(); drawCo(); }
-      if (/stock|available/i.test(error.message)) { await refreshCart(); drawCo(); }
+    };
+    const signature=JSON.stringify(payload);if(!checkoutAttempt||checkoutAttempt.signature!==signature)checkoutAttempt={signature,key:crypto.randomUUID()};
+    let result;try{result=await db.rpc('place_online_order_v3',{...payload,p_key:checkoutAttempt.key});}catch(err){result={error:err};}
+    const {data:id,error}=result;
+    if (error || !id) {
+      $("coGo").disabled = false;
+      const message=error?.message||"Order confirmation unavailable. Retry without changing your cart.";
+      $("checkoutError").textContent=message;
+      RP.toast(message, true);
+      if (/coupon|offer|redeemed|expired/i.test(message)) { coupon = null; saveCoupon(); drawCo(); }
+      if (/stock|available/i.test(message)) { await refreshCart(); drawCo(); }
       return;
     }
-    const o = (await db.from("orders").select("bill_no,total,delivery_charge").eq("id", id).single()).data;
+    let o=null;try{o=(await db.from("orders").select("bill_no,total,delivery_charge").eq("id", id).single()).data;}catch{}
+    checkoutAttempt=null;
     const amt = o ? inr(Number(o.total) + Number(o.delivery_charge)) : "";
     cart = {}; coupon = null; savedCode = ""; saveCoupon(); saveCart(); Object.keys(stock).forEach(repaint); $("dlgCo").close();
     let msg = o ? `Order ${o.bill_no} · pay ${amt} on ${ful() === "delivery" ? "delivery" : "pickup"}.` : "We have received your order.";
@@ -559,7 +606,7 @@
       } catch (err) { msg = `${err.message} Your order ${o ? o.bill_no : ""} is held for 45 minutes. You can pay from My orders.`; }
     }
     $("okMsg").textContent = msg;
-    $("dlgOk").showModal(); homeBuilt = false; Object.keys(stock).forEach(k => delete stock[k]); apply(route, true);
+    $("coGo").disabled=false; $("dlgOk").showModal(); homeBuilt = false; Object.keys(stock).forEach(k => delete stock[k]); apply(route, true);
   };
   $("okClose").onclick = () => $("dlgOk").close();
   document.querySelectorAll("dialog").forEach(d => d.addEventListener("click", e => { if (e.target === d) d.close(); }));
