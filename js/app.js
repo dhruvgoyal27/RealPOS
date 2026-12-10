@@ -17,6 +17,7 @@
     if (!hexOk(c)) return;
     const st = document.documentElement.style;
     st.setProperty("--brand", c);
+    st.setProperty("--shop-accent",c);
     st.setProperty("--brand-d", "color-mix(in srgb, " + c + " 82%, #000)");
     st.setProperty("--brand-l", "color-mix(in srgb, " + c + " 13%, var(--surface))");
   }
