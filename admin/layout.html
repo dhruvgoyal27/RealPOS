@@ -1,1 +1,72 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Store layout · RealPOS</title><link rel="stylesheet" href="../css/styles.css"><link rel="stylesheet" href="../css/upgrade.css"></head><body class="erp"><div id="root"></div><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.52.0"></script><script src="../js/config.js"></script><script src="../js/app.js"></script><script src="../js/upgrade.js"></script><script src="../js/shell.js"></script><script src="../js/operations.js"></script><script>RP.mountAdmin('layout','Store layout',async el=>{await RP.settingsReady;const s=RP.settings;el.innerHTML=`<form id="layoutForm" class="card stack"><h2>Storefront controls</h2><label>Home category sections</label><select id="categories"><option value="true">Visible</option><option value="false">Hidden</option></select><label>Hot deals section</label><select id="deals"><option value="true">Visible</option><option value="false">Hidden</option></select><label>Number of category rails</label><input type="number" min="0" max="30" id="rails"><label>Product card density</label><select id="density"><option value="comfortable">Comfortable</option><option value="compact">Compact</option></select><button class="btn">Save layout</button><a href="products.html">Reorder categories in Products</a><a href="content.html">Manage banners, pages and policy content</a><a href="settings.html">Brand colours, logo, delivery and shop identity</a></form>`;const $=id=>document.getElementById(id);$('categories').value=String(s.store_show_categories!==false);$('deals').value=String(s.store_show_deals!==false);$('rails').value=s.store_rail_limit??8;$('density').value=s.store_card_density||'comfortable';$('layoutForm').onsubmit=e=>{e.preventDefault();RP.action(e.submitter,async()=>{RP.check(await RP.db.from('settings').upsert(Object.entries({store_show_categories:$('categories').value==='true',store_show_deals:$('deals').value==='true',store_rail_limit:Number($('rails').value),store_card_density:$('density').value}).map(([key,value])=>({key,value}))));RP.toast('Store layout saved');});};});</script></body></html>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Store layout · RealPOS</title><link rel="stylesheet" href="../css/styles.css"><link rel="stylesheet" href="../css/upgrade.css"></head><body class="erp"><div id="root"></div><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.52.0"></script><script src="../js/config.js"></script><script src="../js/app.js"></script><script src="../js/upgrade.js"></script><script src="../js/shell.js"></script><script>
+RP.mountAdmin('layout','Store layout',async el=>{
+  await RP.settingsReady; const s=RP.settings, $=id=>document.getElementById(id);
+  el.innerHTML=`<form id="layoutForm" class="stack">
+    <div class="card stack"><div><span class="eyebrow">STOREFRONT SYSTEM</span><h2>Homepage layout and merchandising</h2><p class="muted">Control what appears on the customer website, what order it appears in, and how compact the product experience should feel.</p></div>
+      <div class="grid cols-2">
+        <div><label>Home category section</label><select id="categories"><option value="true">Visible</option><option value="false">Hidden</option></select></div>
+        <div><label>Hot deals section</label><select id="deals"><option value="true">Visible</option><option value="false">Hidden</option></select></div>
+        <div><label>Featured products section</label><select id="featured"><option value="true">Visible</option><option value="false">Hidden</option></select></div>
+        <div><label>Trust / service highlights</label><select id="trust"><option value="true">Visible</option><option value="false">Hidden</option></select></div>
+        <div><label>Number of category rails</label><input type="number" min="0" max="30" id="rails"></div>
+        <div><label>Product card density</label><select id="density"><option value="comfortable">Comfortable</option><option value="compact">Compact</option></select></div>
+      </div>
+    </div>
+
+    <div class="card stack"><div><span class="eyebrow">COPY & SECTION TITLES</span><h2>Homepage content labels</h2><p class="muted">These labels help you localise or reposition the shop without touching code.</p></div>
+      <div class="grid cols-2">
+        <div><label>Category section title</label><input id="catTitle" maxlength="60"></div>
+        <div><label>Category section link</label><input id="catLink" maxlength="40" placeholder="See all"></div>
+        <div><label>Deals section title</label><input id="dealTitle" maxlength="60"></div>
+        <div><label>Deals section subtitle</label><input id="dealSub" maxlength="90"></div>
+        <div><label>Featured section title</label><input id="featureTitle" maxlength="60"></div>
+        <div><label>Featured section subtitle</label><input id="featureSub" maxlength="90"></div>
+        <div><label>Search placeholder</label><input id="searchPlaceholder" maxlength="80" placeholder="Search for products"></div>
+        <div><label>Empty state text</label><input id="emptyText" maxlength="90" placeholder="No products found"></div>
+      </div>
+    </div>
+
+    <div class="card stack"><div><span class="eyebrow">ADMIN SHORTCUTS</span><h2>Quick links</h2></div>
+      <div class="row wrap"><a class="btn" href="merchandising.html">Open Store Studio</a><a class="btn ghost" href="products.html">Products and categories</a><a class="btn ghost" href="content.html">Banners and pages</a><a class="btn ghost" href="settings.html">Brand and delivery settings</a><a class="btn ghost" href="../index.html" target="_blank" rel="noopener">Preview storefront</a></div>
+    </div>
+
+    <div class="savebar"><span class="muted">These changes apply to the storefront immediately.</span><button class="btn" id="saveBtn">Save layout</button></div>
+  </form>`;
+
+  $('categories').value=String(s.store_show_categories!==false);
+  $('deals').value=String(s.store_show_deals!==false);
+  $('featured').value=String(s.store_show_featured!==false);
+  $('trust').value=String(s.store_show_trust!==false);
+  $('rails').value=s.store_rail_limit??8;
+  $('density').value=s.store_card_density||'comfortable';
+  $('catTitle').value=s.home_categories_title||'Shop by category';
+  $('catLink').value=s.home_categories_link_text||'See all';
+  $('dealTitle').value=s.home_deals_title||'Hot deals';
+  $('dealSub').value=s.home_deals_subtitle||'Best prices right now';
+  $('featureTitle').value=s.home_featured_title||'Featured this week';
+  $('featureSub').value=s.home_featured_subtitle||'Handpicked products to push right now';
+  $('searchPlaceholder').value=s.search_placeholder||'Search for products';
+  $('emptyText').value=s.empty_state_text||'No products found';
+
+  $('layoutForm').onsubmit=e=>{e.preventDefault();RP.action($('saveBtn'),async()=>{
+    const payload={
+      store_show_categories:$('categories').value==='true',
+      store_show_deals:$('deals').value==='true',
+      store_show_featured:$('featured').value==='true',
+      store_show_trust:$('trust').value==='true',
+      store_rail_limit:Math.max(0,Math.min(30,Number($('rails').value)||0)),
+      store_card_density:$('density').value,
+      home_categories_title:$('catTitle').value.trim()||'Shop by category',
+      home_categories_link_text:$('catLink').value.trim()||'See all',
+      home_deals_title:$('dealTitle').value.trim()||'Hot deals',
+      home_deals_subtitle:$('dealSub').value.trim()||'Best prices right now',
+      home_featured_title:$('featureTitle').value.trim()||'Featured this week',
+      home_featured_subtitle:$('featureSub').value.trim()||'Handpicked products to push right now',
+      search_placeholder:$('searchPlaceholder').value.trim()||'Search for products',
+      empty_state_text:$('emptyText').value.trim()||'No products found'
+    };
+    RP.check(await RP.db.from('settings').upsert(Object.entries(payload).map(([key,value])=>({key,value})),{onConflict:'key'}));
+    RP.toast('Store layout saved');
+  });};
+});
+</script></body></html>
