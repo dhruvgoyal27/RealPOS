@@ -27,7 +27,7 @@
     <div><label>Category (optional, count one category at a time)</label><select id="a_cat"><option value="">All products</option></select></div>
     <div><label>Brand (exact, optional)</label><input id="a_brand"></div><div><label>Specific products (select one or more; optional)</label><input id="a_search" placeholder="Search name, barcode or SKU"><div id="a_results" class="stack"></div><div id="a_selected" class="row wrap"></div></div><div><label>Note</label><input id="a_note" maxlength="120" placeholder="e.g. Monthly count"></div>
     <p class="muted" style="font-size:.85rem;margin:0">System quantities are frozen as a snapshot. Avoid billing the counted items until you apply, or counts may not match.</p>
-    <div class="row between"><button type="button" class="btn ghost" id="aCancel">Cancel</button><button class="btn" id="aGo" type="submit">Start count</button></div>
+    <p id="auditError" role="alert" style="color:var(--bad)"></p><div class="row between"><button type="button" class="btn ghost" id="aCancel">Cancel</button><button class="btn" id="aGo" type="submit">Start count</button></div>
   </form>
 </dialog>
 
@@ -57,7 +57,7 @@ RP.mountAdmin("audit", "Stock audit", async el => {
     el.innerHTML = `<div class="row between" style="margin-bottom:12px"><span class="muted">Only admin can count and correct stock.</span><button class="btn" id="start" type="button">+ Start count</button></div>
       <div class="table-wrap"><table><thead><tr><th>Date</th><th>Outlet</th><th>Note</th><th>Status</th><th></th></tr></thead><tbody>
       ${(data || []).map(a => `<tr><td>${new Date(a.created_at).toLocaleDateString("en-IN")}</td><td>${esc(a.outlets ? a.outlets.name : "")}</td><td>${esc(a.note || "")}</td>
-        <td>${a.status === "open" ? '<span class="badge warn">Open</span>' : '<span class="badge ok">Applied</span>'}</td>
+        <td>${a.status === "open" ? '<span class="badge warn">Open</span>' : a.status==='cancelled'?'<span class="badge bad">Discarded</span>':'<span class="badge ok">Applied</span>'}</td>
         <td class="right"><button class="btn ghost" data-open="${a.id}" style="min-height:34px">${a.status === "open" ? "Continue" : "View"}</button></td></tr>`).join("") || `<tr><td colspan="5" class="muted">No audits yet.</td></tr>`}
       </tbody></table></div>`;
     $("start").onclick = () => $("dlgStart").showModal();
@@ -69,10 +69,10 @@ RP.mountAdmin("audit", "Stock audit", async el => {
     e.preventDefault(); $("aGo").disabled = true;
     const { data, error } = await db.rpc("start_audit_v2", { p_outlet: $("a_out").value, p_note: $("a_note").value.trim() || null, p_category: $("a_cat").value || null,p_brand:$("a_brand").value.trim()||null,p_ids:selected.size?[...selected.keys()]:null });
     $("aGo").disabled = false;
-    if (error) return RP.toast(error.message, true);
-    $("dlgStart").close(); selected.clear();drawSelected();
+    if (error) { $("auditError").textContent=error.message; return RP.toast(error.message, true); }
+    $("auditError").textContent=""; $("dlgStart").close(); selected.clear();drawSelected();
     const a = (await db.from("stock_audits").select("*, outlets(name)").eq("id", data).single()).data;
-    openAudit(a);
+    if(a)openAudit(a);else await showList();
   };
 
   // ---------- count view ----------
@@ -84,7 +84,7 @@ RP.mountAdmin("audit", "Stock audit", async el => {
     el.innerHTML = `
       <div class="row between" style="margin-bottom:12px;flex-wrap:wrap"><div><button class="btn ghost" id="back" type="button" style="min-height:36px">← All audits</button>
         <b style="margin-left:8px">${esc(a.outlets ? a.outlets.name : "")}</b> <span class="muted">${esc(a.note || "")}</span></div>
-        ${a.status === "open" ? '<button class="btn" id="apply" type="button">Apply to stock</button>' : '<span class="badge ok">Applied ' + new Date(a.applied_at).toLocaleString("en-IN") + "</span>"}</div>
+        ${a.status === "open" ? '<div class="row wrap"><button class="btn ghost" id="discard" type="button">Discard count</button><button class="btn" id="apply" type="button">Apply to stock</button></div>' : a.status==='cancelled'?'<span class="badge bad">Discarded</span>':'<span class="badge ok">Applied ' + new Date(a.applied_at).toLocaleString("en-IN") + "</span>"}</div>
       <div class="grid cols-2" style="margin-bottom:12px" id="sum"></div>
       <div class="fl" style="margin-bottom:12px"><input id="sq" type="search" placeholder="Search product, SKU or barcode"><label class="row" style="margin:0"><input type="checkbox" id="onlyDiff" style="width:auto;min-height:0"> Mismatches only</label></div>
       <div class="table-wrap"><table><thead><tr><th>Product</th><th class="right">System</th><th class="right">Counted</th><th class="right">Diff</th><th>Reason</th></tr></thead><tbody id="irows"></tbody></table></div>`;
@@ -92,6 +92,7 @@ RP.mountAdmin("audit", "Stock audit", async el => {
     $("sq").oninput = e => { filter = e.target.value.toLowerCase(); draw(); };
     $("onlyDiff").onchange = e => { onlyDiff = e.target.checked; draw(); };
     if ($("apply")) $("apply").onclick = apply;
+    if ($("discard")) $("discard").onclick=()=>{if(confirm("Discard this audit without changing stock?"))RP.action($("discard"),async()=>{RP.check(await db.rpc("discard_audit",{p_audit:a.id}));await showList();});};
     $("irows").onchange = save;
     draw();
   }
