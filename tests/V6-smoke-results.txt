@@ -1,0 +1,25 @@
+index.html customer PASS
+account.html customer PASS
+my-orders.html customer PASS
+admin/index.html admin PASS
+admin/merchandising.html admin PASS
+admin/layout.html admin PASS
+admin/products.html admin PASS
+admin/inventory.html admin PASS
+admin/audit.html admin PASS
+admin/support.html admin PASS
+admin/gst.html admin PASS
+admin/settings.html admin PASS
+admin/orders.html admin PASS
+admin/purchases.html admin PASS
+admin/customers.html admin PASS
+admin/reports.html admin PASS
+admin/accounts.html admin PASS
+admin/content.html admin PASS
+admin/staff.html admin PASS
+admin/delivery.html admin PASS
+admin/coupons.html admin PASS
+pos.html admin PASS
+salesman.html salesman PASS
+delivery.html delivery PASS
+24/24 passed
