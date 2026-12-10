@@ -36,7 +36,7 @@
       <div><label>Selling price (incl. GST)</label><input id="f_price" type="number" min="0" step="0.01" required></div>
       <div><label>Cost price</label><input id="f_cost" type="number" min="0" step="0.01" value="0"></div>
       <div class="full"><label>Image URL (compressed WebP on a CDN)</label><input id="f_img" type="url" placeholder="https://..."></div>
-      <div><label>Brand</label><input id="f_brand"></div><div><label>Manufacturer</label><input id="f_manufacturer"></div><div><label>POS price (blank uses website price)</label><input id="f_pos_price" type="number" min="0" step=".01"></div><div><label>Salesman price</label><input id="f_salesman_price" type="number" min="0" step=".01"></div><div><label>Delivery time</label><select id="f_eta"><option value="">Store default</option><option value="10">10 minutes</option><option value="30">30 minutes</option><option value="1440">1 day</option><option value="custom">Custom</option></select></div><div><label>Custom minutes (if selected)</label><input id="f_delivery_minutes" type="number" min="1" step="1"></div><div><label>Return days (0 = not offered)</label><input id="f_return_days" type="number" min="0" step="1"></div><div><label>Exchange days</label><input id="f_exchange_days" type="number" min="0" step="1"></div><div><label>Replacement days</label><input id="f_replacement_days" type="number" min="0" step="1"></div><div class="full"><label>Additional image URLs (one HTTPS URL per line)</label><textarea id="f_images" rows="3"></textarea></div><div class="full"><label>Recommended products — search by name / barcode</label><input id="recSearch" placeholder="Search products"><div id="recResults" class="row wrap"></div><div id="recSelected" class="row wrap"></div></div><div class="full"><label>Description</label><textarea id="f_desc" rows="3" maxlength="1000"></textarea></div>
+      <div><label>Brand</label><input id="f_brand"></div><div><label>Manufacturer</label><input id="f_manufacturer"></div><div><label>POS price (blank uses website price)</label><input id="f_pos_price" type="number" min="0" step=".01"></div><div><label>Salesman price</label><input id="f_salesman_price" type="number" min="0" step=".01"></div><div><label>Delivery time</label><select id="f_eta"><option value="">Store default</option><option value="10">10 minutes</option><option value="30">30 minutes</option><option value="1440">1 day</option><option value="custom">Custom</option></select></div><div><label>Custom minutes (if selected)</label><input id="f_delivery_minutes" type="number" min="1" step="1"></div><div><label>Return days (0 = not offered)</label><input id="f_return_days" type="number" min="0" step="1"></div><div><label>Exchange days</label><input id="f_exchange_days" type="number" min="0" step="1"></div><div><label>Replacement days</label><input id="f_replacement_days" type="number" min="0" step="1"></div><div><label>Homepage rank</label><input id="f_store_rank" type="number" step="1" min="0" placeholder="0"></div><div><label>Custom badge</label><input id="f_badge" maxlength="30" placeholder="e.g. Best seller"></div><div><label><input type="checkbox" id="f_featured" style="width:auto;min-height:0"> Show in featured section</label></div><div class="full"><label>Additional image URLs (one HTTPS URL per line)</label><textarea id="f_images" rows="3"></textarea></div><div class="full"><label>Recommended products — search by name / barcode</label><input id="recSearch" placeholder="Search products"><div id="recResults" class="row wrap"></div><div id="recSelected" class="row wrap"></div></div><div class="full"><label>Description</label><textarea id="f_desc" rows="3" maxlength="1000"></textarea></div>
       <div><label><input type="checkbox" id="f_online" style="width:auto;min-height:0"> Show in online store</label></div>
       <div><label><input type="checkbox" id="f_active" style="width:auto;min-height:0"> Active</label></div>
     </div>
@@ -51,7 +51,7 @@
   <form id="formStock" class="stack" method="dialog">
     <h2 id="sTitle">Set stock</h2>
     <p class="muted" id="sInfo"></p>
-    <div><label>New quantity</label><input id="s_qty" type="number" min="0" step="1" required></div>
+    <div><label>New quantity</label><input id="s_qty" type="number" min="0" step="1" required></div><div><label>Reorder alert threshold</label><input id="s_threshold" type="number" min="0" step="1" required value="0"></div>
     <div><label>Reason</label>
       <select id="s_reason"><option>opening stock</option><option>correction</option><option>damage</option><option>other</option></select></div>
     <div class="row between">
@@ -120,7 +120,7 @@ RP.mountAdmin("products", "Products", async (el) => {
 
   async function load(reset) {
     if (reset) rows = [];
-    let query = db.from("products").select("*, categories(name), stock(qty,outlet_id), product_costs(cost)", { count: "exact" }).order("name").range(rows.length, rows.length + PAGE - 1);
+    let query = db.from("products").select("*, categories(name), stock(qty,outlet_id,reorder_level), product_costs(cost)", { count: "exact" }).order("store_rank",{ascending:false}).order("name").range(rows.length, rows.length + PAGE - 1);
     const s = q.replace(/[,()%*]/g, " ").trim();
     if (s) query = query.or(`name.ilike.%${s}%,sku.ilike.%${s}%,barcode.ilike.%${s}%`);
     if (catFilter) query = query.eq("category_id", catFilter);
@@ -136,7 +136,7 @@ RP.mountAdmin("products", "Products", async (el) => {
       const qty = st ? st.qty : 0;
       return `<tr>
         <td>${p.image_url ? `<img class="thumb" loading="lazy" src="${esc(p.image_url)}" alt="">` : `<div class="thumb"></div>`}</td>
-        <td><b>${esc(p.name)}</b><div class="muted" style="font-size:.78rem">${esc(p.sku || p.barcode || "")}</div></td>
+        <td><b>${esc(p.name)}</b>${p.featured?'<span class="badge" style="margin-left:6px">Featured</span>':''}<div class="muted" style="font-size:.78rem">${esc(p.sku || p.barcode || "")}</div></td>
         <td>${esc(p.categories?.name || "—")}</td>
         <td class="right">${RP.inr(p.price)}</td>
         <td>${p.gst_rate}%</td>
@@ -169,8 +169,8 @@ RP.mountAdmin("products", "Products", async (el) => {
     set("f_name", p?.name); set("f_sku", p?.sku); set("f_barcode", p?.barcode); set("f_cat", p?.category_id || "");
     set("f_hsn", p?.hsn); set("f_gst", p?.gst_rate ?? 18); set("f_mrp", p?.mrp); set("f_price", p?.price);
     set("f_unit", p?.unit); set("f_cost", p?.product_costs?.cost ?? (Array.isArray(p?.product_costs)?p.product_costs[0]?.cost:null));
-    ['brand','manufacturer','pos_price','salesman_price','delivery_minutes','return_days','exchange_days','replacement_days'].forEach(k=>set('f_'+k,p?.[k]??''));
-    set('f_eta',p?.delivery_minutes?([10,30,1440].includes(p.delivery_minutes)?String(p.delivery_minutes):'custom'):'');set('f_images',(p?.image_urls||[]).join('\n'));recommended=new Map((p?.recommended_ids||[]).map(id=>[id,id]));if(recommended.size){const r=await db.from('products').select('id,name').in('id',[...recommended.keys()]);(r.data||[]).forEach(x=>recommended.set(x.id,x.name));}drawRecommended();$('recResults').innerHTML='';$('recSearch').value=''; set("f_img", p?.image_url); set("f_desc", p?.description);
+    ['brand','manufacturer','pos_price','salesman_price','delivery_minutes','return_days','exchange_days','replacement_days','store_rank','badge'].forEach(k=>set('f_'+k,p?.[k]??''));
+    set('f_eta',p?.delivery_minutes?([10,30,1440].includes(p.delivery_minutes)?String(p.delivery_minutes):'custom'):'');$('f_featured').checked=!!p?.featured; set('f_images',(p?.image_urls||[]).join('\n'));recommended=new Map((p?.recommended_ids||[]).map(id=>[id,id]));if(recommended.size){const r=await db.from('products').select('id,name').in('id',[...recommended.keys()]);(r.data||[]).forEach(x=>recommended.set(x.id,x.name));}drawRecommended();$('recResults').innerHTML='';$('recSearch').value=''; set("f_img", p?.image_url); set("f_desc", p?.description);
     $("f_online").checked = p ? p.show_online : true; $("f_active").checked = p ? p.active : true;
     $("dlgProduct").showModal();
   }
@@ -184,7 +184,7 @@ RP.mountAdmin("products", "Products", async (el) => {
       unit: $("f_unit").value.trim() || null, mrp: num($("f_mrp").value), price: num($("f_price").value),
       image_url: $("f_img").value.trim() || null, description: $("f_desc").value.trim() || null,
       show_online: $("f_online").checked, active: $("f_active").checked,
-      brand:$('f_brand').value.trim()||null,manufacturer:$('f_manufacturer').value.trim()||null,pos_price:num($('f_pos_price').value),salesman_price:num($('f_salesman_price').value),delivery_minutes:num($('f_eta').value==='custom'?$('f_delivery_minutes').value:$('f_eta').value),return_days:num($('f_return_days').value)||0,exchange_days:num($('f_exchange_days').value)||0,replacement_days:num($('f_replacement_days').value)||0,image_urls:$('f_images').value.split(/\n/).map(x=>x.trim()).filter(Boolean),recommended_ids:[...recommended.keys()]
+      brand:$('f_brand').value.trim()||null,manufacturer:$('f_manufacturer').value.trim()||null,pos_price:num($('f_pos_price').value),salesman_price:num($('f_salesman_price').value),delivery_minutes:num($('f_eta').value==='custom'?$('f_delivery_minutes').value:$('f_eta').value),return_days:num($('f_return_days').value)||0,exchange_days:num($('f_exchange_days').value)||0,replacement_days:num($('f_replacement_days').value)||0,store_rank:parseInt($('f_store_rank').value||'0',10)||0,badge:$('f_badge').value.trim()||null,featured:$('f_featured').checked,image_urls:$('f_images').value.split(/\n/).map(x=>x.trim()).filter(Boolean),recommended_ids:[...recommended.keys()]
     };
     if(rec.image_urls.some(u=>!/^https:\/\//i.test(u)))return RP.toast("Use HTTPS image URLs",true);if($("f_eta").value==="custom"&&!rec.delivery_minutes)return RP.toast("Enter custom delivery minutes",true);$("pSave").disabled = true;
     let res, pid = editing && editing.id;
@@ -202,6 +202,8 @@ RP.mountAdmin("products", "Products", async (el) => {
     e.preventDefault();
     const { error } = await db.rpc("set_stock", { p_product: stockFor.id, p_outlet: outletId, p_qty: parseInt($("s_qty").value, 10), p_reason: $("s_reason").value });
     if (error) return RP.toast(error.message, true);
+    const threshold=await db.from("stock").update({reorder_level:Number($("s_threshold").value)}).eq("product_id",stockFor.id).eq("outlet_id",outletId);
+    if(threshold.error)return RP.toast("Quantity saved, threshold failed: "+threshold.error.message,true);
     $("dlgStock").close(); RP.toast("Stock updated"); load(true);
   };
 
@@ -215,7 +217,7 @@ RP.mountAdmin("products", "Products", async (el) => {
       const o = outlets.find(x => x.id === outletId);
       $("sTitle").textContent = stockFor.name;
       $("sInfo").textContent = `${o?.name || "Outlet"} · current stock ${cur}`;
-      $("s_qty").value = cur; $("dlgStock").showModal();
+      $("s_qty").value = cur; $("s_threshold").value=(stockFor.stock||[]).find(x=>x.outlet_id===outletId)?.reorder_level||0; $("dlgStock").showModal();
     }
   };
 
